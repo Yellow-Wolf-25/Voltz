@@ -1,0 +1,296 @@
+export type AssetSymbol = "SOL" | "BTC" | "ETH" | "JUP";
+export type TimeframeLabel = "5m" | "15m" | "1h";
+export type FeeCurveMode = "voltz";
+export type AccountMode = "DEMO" | "DEVNET_LIVE";
+
+export interface OracleTick {
+  symbol: AssetSymbol;
+  feedId: string;
+  price: number;
+  twap5Price?: number;
+  conf: number;
+  confBps: number;
+  publishTime: number;
+  updatedAtMs?: number;
+  stale?: boolean;
+  divergent?: boolean;
+  prevPrice: number;
+  change24hPct: number;
+  source: "pyth-hermes-live" | "pyth-cached";
+}
+
+export interface MarketConfig {
+  seriesId: string;
+  title: string;
+  subtitle: string;
+  symbol: AssetSymbol;
+  timeframe: TimeframeLabel;
+  durationSec: number;
+  entryCutoffSec?: number;
+  initialL0: number;
+  defaultFeeMode: FeeCurveMode;
+  maxLeverage: number;
+}
+
+export interface PricePoint {
+  ts: number;
+  spot: number;
+  yesProb: number;
+  lEff: number;
+}
+
+export interface OrderbookLevel {
+  price: number;
+  shares: number;
+  source: "pm-AMM" | "Maker+pmAMM";
+}
+
+export interface MarketRoundState {
+  seriesId: string;
+  config: MarketConfig;
+  roundNumber: number;
+  strikePrice: number;
+  startMs: number;
+  expiryMs: number;
+  l0: number;
+  lEff: number;
+  xYes: number;
+  yNo: number;
+  yesPrice: number;
+  noPrice: number;
+  fairYesProb: number;
+  volumeUsd: number;
+  openInterestContracts: number;
+  feesCollectedUsd: number;
+  makerRebatesUsd: number;
+  lvrSavedUsd: number;
+  openTxSig: string | null;
+  openExplorerUrl: string | null;
+  chartHistory: PricePoint[];
+  orderbook: {
+    yesAsks: OrderbookLevel[];
+    yesBids: OrderbookLevel[];
+  };
+}
+
+export interface PerpMarketState {
+  marketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
+  symbol: AssetSymbol;
+  title: string;
+  markPrice: number;
+  indexPrice: number;
+  change24hPct: number;
+  fundingRateHourlyPct: number;
+  openInterestLongUsd: number;
+  openInterestShortUsd: number;
+  volume24hUsd: number;
+  maxLeverage: number;
+  takerFeeBps: number;
+  makerFeeBps: number;
+  priceHistory: Array<{ ts: number; price: number }>;
+  orderbook: {
+    asks: Array<{ price: number; sizeAsset: number; totalUsd: number }>;
+    bids: Array<{ price: number; sizeAsset: number; totalUsd: number }>;
+  };
+}
+
+export interface PerpPositionState {
+  id: string;
+  mode?: AccountMode;
+  wallet: string;
+  marketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
+  symbol: AssetSymbol;
+  side: "LONG" | "SHORT";
+  marginUsd: number;
+  leverage: number;
+  notionalUsd: number;
+  sizeAsset: number;
+  entryPrice: number;
+  markPrice: number;
+  liquidationPrice: number;
+  tpPrice: number | null;
+  slPrice: number | null;
+  unrealizedPnlUsd: number;
+  roePct: number;
+  fundingAccruedUsd: number;
+  feesPaidUsd: number;
+  openedAtMs: number;
+  closed: boolean;
+  closeReason?: "MANUAL" | "TP" | "SL" | "LIQUIDATED";
+  realizedPnlUsd?: number;
+  payoutUsd?: number;
+}
+
+export interface TradeFill {
+  id: string;
+  mode?: AccountMode;
+  seriesId: string;
+  roundNumber: number;
+  wallet: string;
+  traderLabel: string;
+  side: "YES" | "NO";
+  orderType: "MARKET_TAKER" | "LIMIT_MAKER" | "CLOB_MATCH" | "EARLY_EXIT";
+  leverage: number;
+  contracts: number;
+  execPrice: number;
+  notionalUsd: number;
+  feeUsd: number;
+  makerRebateUsd: number;
+  feeMode: FeeCurveMode;
+  yesPriceAfter: number;
+  lEffAtFill: number;
+  txSig: string | null;
+  explorerUrl: string | null;
+  ts: number;
+}
+
+export interface RoundHistoryItem {
+  seriesId: string;
+  roundNumber: number;
+  strikePrice: number;
+  settlementPrice: number;
+  outcome: "YES" | "NO";
+  volumeUsd: number;
+  lvrSavedUsd: number;
+  resolvedAt: number;
+  txSig: string | null;
+  explorerUrl: string | null;
+}
+
+export interface UserPositionState {
+  id: string;
+  mode?: AccountMode;
+  wallet: string;
+  seriesId: string;
+  roundNumber: number;
+  strikePrice: number;
+  side: "YES" | "NO";
+  shares: number;
+  entrySharePrice: number;
+  marginUsd: number;
+  notionalUsd: number;
+  leverage: number;
+  liqSharePrice: number | null;
+  feesPaidUsd: number;
+  autoRoll: boolean;
+  openedAtMs: number;
+  accruedYieldUsd: number;
+  settled: boolean;
+  closeReason?: "RESOLVED" | "EARLY_EXIT" | "LIQUIDATED";
+  outcome?: "YES" | "NO";
+  payoutUsd?: number;
+  pnlUsd?: number;
+}
+
+export interface RestingLimitOrder {
+  id: string;
+  mode?: AccountMode;
+  seriesId: string;
+  roundNumber: number;
+  wallet: string;
+  side: "YES" | "NO";
+  limitPrice: number;
+  contracts: number;
+  remainingContracts: number;
+  leverage: number;
+  lockedMarginUsd: number;
+  remainingLockedMarginUsd?: number;
+  autoRoll: boolean;
+  createdAt: number;
+}
+
+export interface WalletAccount {
+  wallet: string;
+  emailOrSocial?: string | null;
+  activeMode: AccountMode;
+  balanceUsd: number;
+  demoUnlocked: boolean;
+  demoUnlockTxSig: string | null;
+  demoBalanceUsd: number;
+  liveBalanceUsd: number;
+  totalRealDepositedUsd: number;
+  totalRealWithdrawnUsd: number;
+  faucetClaimedTotalUsd?: number;
+  lastFaucetMs?: number;
+  sessionDelegate: string | null;
+  sessionMaxSpendUsd: number;
+  sessionSpentUsd: number;
+  sessionValidUntilMs: number;
+  referralCodeUsed: string | null;
+  ownReferralCode: string;
+  predictPoints: number;
+  winStreak: number;
+  totalVolumeUsd: number;
+  makerVolumeUsd: number;
+  makerRebatesEarnedUsd: number;
+  yieldEarnedUsd: number;
+  lastYieldCalcMs: number;
+}
+
+export interface LpBenchmarkPoint {
+  ts: number;
+  pmAmmCumulativePnlUsd: number;
+  naiveCpmmCumulativePnlUsd: number;
+  cumulativeLvrSavedUsd: number;
+}
+
+export interface SolanaTelemetry {
+  cluster: string;
+  rpcEndpointLabel: string;
+  programId: string;
+  vaultEscrowPda?: string;
+  treasuryWallet?: string;
+  demoAccessFeeSol?: number;
+  programDeployedOnChain: boolean;
+  keeperPubkey: string | null;
+  keeperSolBalance: number;
+  liveSlot: number;
+  rpcLatencyMs: number;
+  avgConfirmMs: number;
+  estimatedTxFeeUsd: number;
+  computeUnitsAvg: number;
+}
+
+export interface FullPlatformState {
+  serverTimeMs: number;
+  paused?: boolean;
+  solana: SolanaTelemetry;
+  oracles: Record<AssetSymbol, OracleTick>;
+  feeConfig: {
+    baseTakerFeeBps: number;
+    perpTakerFeeBps: number;
+    makerFeeBps: number;
+    makerRebateShareBps: number;
+    referralDiscountPct: number;
+    collateralYieldApyPct: number;
+  };
+  lpVault: {
+    mode?: AccountMode;
+    tvlUsd: number;
+    estimatedAprPct: number;
+    cumulativeLpFeesUsd: number;
+    cumulativeMakerRebatesUsd: number;
+    cumulativeLvrSavedUsd: number;
+    userLpDepositUsd: number;
+    userLpShares?: number;
+    benchmarkSeries: LpBenchmarkPoint[];
+  };
+  markets: MarketRoundState[];
+  perpMarkets: PerpMarketState[];
+  recentFills: TradeFill[];
+  roundHistory: RoundHistoryItem[];
+  leaderboard: Array<{
+    rank: number;
+    wallet: string;
+    predictPoints: number;
+    totalVolumeUsd: number;
+    makerVolumeUsd: number;
+    winStreak: number;
+  }>;
+  user: {
+    account: WalletAccount;
+    positions: UserPositionState[];
+    perpPositions: PerpPositionState[];
+    restingOrders: RestingLimitOrder[];
+  } | null;
+}

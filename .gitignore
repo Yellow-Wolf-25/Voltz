@@ -1,0 +1,24 @@
+# Secrets & Private Keys (NEVER commit)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.deployer-keypair.json
+**/*-deployer.json
+**/*-keypair.json
+.data/
+**/.data/
+
+# Dependencies & Build Outputs
+node_modules/
+**/node_modules/
+web/.next/
+web/out/
+backend/dist/
+contracts/target/
+contracts/.anchor/
+*.log
+.DS_Store
+Thumbs.db

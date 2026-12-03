@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 480" fill="none">
+  <defs>
+    <radialGradient id="voltGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E8FF00" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#E8FF00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E8FF00" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#E8FF00" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="760" height="480" rx="28" fill="#0B0B0E"/>
+  <rect x="1" y="1" width="758" height="478" rx="27" stroke="#242429" stroke-width="2"/>
+  <circle cx="430" cy="220" r="210" fill="url(#voltGlow)"/>
+
+  <!-- Minimalist Grid -->
+  <g stroke="#1C1C22" stroke-width="1">
+    <line x1="48" y1="110" x2="712" y2="110"/>
+    <line x1="48" y1="190" x2="712" y2="190"/>
+    <line x1="48" y1="270" x2="712" y2="270"/>
+    <line x1="48" y1="350" x2="712" y2="350"/>
+    <line x1="180" y1="60" x2="180" y2="410"/>
+    <line x1="360" y1="60" x2="360" y2="410"/>
+    <line x1="540" y1="60" x2="540" y2="410"/>
+  </g>
+
+  <!-- Floating Top Pill: 5m / 15m / 1h Leveraged Outcomes -->
+  <rect x="52" y="44" width="248" height="48" rx="14" fill="#141418" stroke="#2E2E36"/>
+  <circle cx="76" cy="68" r="6" fill="#E8FF00"/>
+  <text x="92" y="64" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">BTC • ETH • SOL OUTCOMES</text>
+  <text x="92" y="80" fill="#9CA3AF" font-family="Inter, system-ui, sans-serif" font-size="11">5m / 15m / 1h • Up to 10x Boost</text>
+
+  <!-- Floating Right Pill: 50x Perps -->
+  <rect x="478" y="44" width="230" height="48" rx="14" fill="#E8FF00"/>
+  <text x="498" y="64" fill="#09090B" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="800">PERPETUAL FUTURES</text>
+  <text x="498" y="80" fill="#18181B" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Up to 50x • 0% Maker Fee</text>
+
+  <!-- Clean Candlesticks Background -->
+  <g opacity="0.85">
+    <line x1="120" y1="250" x2="120" y2="330" stroke="#52525B" stroke-width="2"/>
+    <rect x="112" y="270" width="16" height="40" rx="3" fill="#27272A"/>
+    <line x1="170" y1="220" x2="170" y2="305" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="162" y="235" width="16" height="48" rx="3" fill="#FFFFFF"/>
+    <line x1="220" y1="235" x2="220" y2="315" stroke="#52525B" stroke-width="2"/>
+    <rect x="212" y="252" width="16" height="36" rx="3" fill="#27272A"/>
+    <line x1="270" y1="185" x2="270" y2="275" stroke="#E8FF00" stroke-width="2"/>
+    <rect x="262" y="200" width="16" height="55" rx="3" fill="#E8FF00"/>
+    <line x1="320" y1="165" x2="320" y2="245" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="312" y="180" width="16" height="42" rx="3" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Glowing Volt Probability / Price Trajectory -->
+  <path d="M 60 340 C 150 330, 200 265, 290 250 C 380 235, 430 165, 520 155 C 585 148, 635 112, 695 98 L 695 390 L 60 390 Z" fill="url(#curveFill)"/>
+  <path d="M 60 340 C 150 330, 200 265, 290 250 C 380 235, 430 165, 520 155 C 585 148, 635 112, 695 98" stroke="#E8FF00" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Live Pulse Node -->
+  <circle cx="695" cy="98" r="14" fill="#E8FF00" opacity="0.28"/>
+  <circle cx="695" cy="98" r="6" fill="#E8FF00" stroke="#09090B" stroke-width="2"/>
+
+  <!-- Floating Order Execution Card -->
+  <rect x="415" y="242" width="290" height="156" rx="18" fill="#121216" stroke="#2E2E36" stroke-width="1.5"/>
+  <text x="438" y="272" fill="#A1A1AA" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">SOL / USD • 15M BOOST OUTCOME</text>
+  <text x="438" y="304" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="26" font-weight="800">YES 68¢</text>
+  <rect x="572" y="282" width="110" height="28" rx="8" fill="#E8FF00" fill-opacity="0.16" stroke="#E8FF00" stroke-opacity="0.5"/>
+  <text x="590" y="300" fill="#E8FF00" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">5x BOOST</text>
+  <line x1="438" y1="324" x2="682" y2="324" stroke="#242429"/>
+  <text x="438" y="348" fill="#A1A1AA" font-family="Inter, system-ui, sans-serif" font-size="12">Maker Fee: <tspan fill="#FFFFFF" font-weight="700">$0.00 (0%)</tspan></text>
+  <text x="438" y="372" fill="#A1A1AA" font-family="Inter, system-ui, sans-serif" font-size="12">Idle Collateral Yield: <tspan fill="#E8FF00" font-weight="700">+6.80% APY</tspan></text>
+
+  <!-- Bottom Telemetry Badge -->
+  <rect x="52" y="396" width="318" height="42" rx="12" fill="#141418" stroke="#27272A"/>
+  <text x="72" y="422" fill="#E4E4E7" font-family="monospace" font-size="12" font-weight="600">⚡ Solana ~400ms • Gmail / Privy Ready</text>
+</svg>

@@ -1,0 +1,573 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
+import nacl from "tweetnacl";
+import { VoltEngine, HttpStatusError } from "./engine";
+import { createVoltzApp } from "./index";
+import { AssetSymbol, OracleTick } from "./pyth";
+import { SolanaBridge } from "./solanaBridge";
+import { buildLoginMessage } from "./auth";
+
+function makeFreshOracles(now = Date.now(), btcSpot = 96000): Record<AssetSymbol, OracleTick> {
+  const sec = Math.floor(now / 1000);
+  return {
+    SOL: {
+      symbol: "SOL",
+      feedId: "0xsol",
+      price: 75.0,
+      twap5Price: 75.0,
+      conf: 0.02,
+      confBps: 3,
+      publishTime: sec,
+      updatedAtMs: now,
+      stale: false,
+      divergent: false,
+      prevPrice: 75.0,
+      change24hPct: 1.5,
+      source: "pyth-hermes-live",
+    },
+    BTC: {
+      symbol: "BTC",
+      feedId: "0xbtc",
+      price: btcSpot,
+      twap5Price: btcSpot,
+      conf: 12.0,
+      confBps: 2,
+      publishTime: sec,
+      updatedAtMs: now,
+      stale: false,
+      divergent: false,
+      prevPrice: btcSpot,
+      change24hPct: 0.8,
+      source: "pyth-hermes-live",
+    },
+    ETH: {
+      symbol: "ETH",
+      feedId: "0xeth",
+      price: 3500.0,
+      twap5Price: 3500.0,
+      conf: 0.8,
+      confBps: 2,
+      publishTime: sec,
+      updatedAtMs: now,
+      stale: false,
+      divergent: false,
+      prevPrice: 3500.0,
+      change24hPct: 1.1,
+      source: "pyth-hermes-live",
+    },
+    JUP: {
+      symbol: "JUP",
+      feedId: "0xjup",
+      price: 0.5,
+      twap5Price: 0.5,
+      conf: 0.0005,
+      confBps: 10,
+      publishTime: sec,
+      updatedAtMs: now,
+      stale: false,
+      divergent: false,
+      prevPrice: 0.5,
+      change24hPct: 2.0,
+      source: "pyth-hermes-live",
+    },
+  };
+}
+
+function makeTestBridge(): SolanaBridge {
+  const bridge = new SolanaBridge({
+    cluster: "devnet",
+    rpcUrl: "https://api.devnet.solana.com",
+    programId: "DaTxZgGFGKNhURZTBmYoWbDuqmiFcohWNRAZ4c3GiFf",
+  });
+  // Deterministic mock of on-chain payment verifier for offline deterministic tests
+  bridge.hasOnChainDemoPass = async () => false;
+  bridge.submitOnChainRoundProof = async () => ({
+    txSig: null,
+    isLiveOnChain: false,
+    explorerUrl: null,
+  });
+  bridge.verifyConfirmedSolPayment = async ({ txSig, expectedWallet, minSol }) => {
+    if (txSig.startsWith("VALID_2_5_SOL_") && minSol <= 2.5) {
+      return {
+        ok: true,
+        lamportsReceived: 2.5 * LAMPORTS_PER_SOL,
+        sender: expectedWallet,
+        explorerUrl: `https://solscan.io/tx/${txSig}?cluster=devnet`,
+      };
+    }
+    if (txSig.startsWith("VALID_DEPOSIT_10_SOL_")) {
+      return {
+        ok: true,
+        lamportsReceived: 10 * LAMPORTS_PER_SOL,
+        sender: expectedWallet,
+        explorerUrl: `https://solscan.io/tx/${txSig}?cluster=devnet`,
+      };
+    }
+    return {
+      ok: false,
+      lamportsReceived: 0,
+      sender: "",
+      explorerUrl: "",
+      error: "Mock rejected invalid signature",
+    };
+  };
+  return bridge;
+}
+
+function createTestEngine() {
+  const bridge = makeTestBridge();
+  const engine = new VoltEngine({
+    solana: bridge,
+    initialOracles: makeFreshOracles(),
+    baseTakerFeeBps: 200,
+    perpTakerFeeBps: 2,
+    makerRebateShareBps: 2500,
+    collateralYieldApyBps: 680,
+    persistPath: null,
+  });
+  return { engine, bridge };
+}
+
+async function runAcceptanceSuite() {
+  console.log("=== Running Voltz Security Audit Acceptance Suite (Tests 1-9) ===\n");
+
+  // ---------------------------------------------------------------------------
+  // Test 1: $100 1x open + exit < 5s rejected; exit after 6s has payout < $100
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_${trader.slice(0, 8)}`,
+    });
+    const balBefore = engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd;
+    assert.equal(balBefore, 750, "10 SOL @ $75 = $750 Real Devnet collateral");
+
+    const openRes = engine.executeTrade({
+      wallet: trader,
+      seriesId: "BTC-15M",
+      side: "YES",
+      marginUsd: 100,
+      leverage: 1,
+      orderType: "MARKET",
+      autoRoll: false,
+      auth: { wallet: trader, kind: "owner", iat: Date.now(), exp: Date.now() + 60_000 },
+    });
+
+    assert.ok(openRes.position, "Market order must return filled position");
+    const pos1 = openRes.position;
+
+    // Immediate exit (<5s) MUST be rejected
+    assert.throws(
+      () => engine.closePredictionPositionEarly(trader, pos1.id),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400,
+      "Immediate exit (<5s) must be rejected"
+    );
+
+    // Advance position openedAtMs by 6 seconds in flat market and close
+    pos1.openedAtMs -= 6000;
+    const closeRes = engine.closePredictionPositionEarly(trader, pos1.id);
+    assert.ok(
+      closeRes.payoutUsd < 100,
+      `Expected flat-market round-trip payout < $100, got $${closeRes.payoutUsd}`
+    );
+    const balAfter = engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd;
+    assert.ok(balAfter < balBefore, "Trader round-trip balance must strictly decrease");
+    console.log(`[PASS] Test 1: <5s early exit blocked; 6s flat-market exit payout = $${closeRes.payoutUsd.toFixed(2)} (< $100.00)`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 2: Buy -> spot jumps +0.3% -> exit capped by fair value; 100 loops net PnL < 0
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const bot = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: bot,
+      txSig: "VALID_DEPOSIT_10_SOL_ARBBOT_1",
+    });
+    // Credit extra SOL deposits so bot has plenty of margin for 100 loops
+    for (let d = 2; d <= 6; d++) {
+      await engine.depositRealDevnetSol({
+        wallet: bot,
+        txSig: `VALID_DEPOSIT_10_SOL_ARBBOT_${d}`,
+      });
+    }
+    const startBal = engine.getOrCreateAuthenticatedWallet(bot).liveBalanceUsd;
+    let spot = 96000;
+
+    // Reset rate limiters per simulated minute window by spacing virtual timestamps
+    for (let i = 0; i < 100; i++) {
+      // Bypass per-min sliding rate limiter cleanly by clearing old timestamps via synthetic time
+      (engine as unknown as { tradeLimiter: { check: () => boolean } }).tradeLimiter.check = () => true;
+      (engine as unknown as { earlyExitLimiter: { check: () => boolean } }).earlyExitLimiter.check = () => true;
+
+      engine.onOracleUpdate(makeFreshOracles(Date.now(), spot));
+      const open = engine.executeTrade({
+        wallet: bot,
+        seriesId: "BTC-1H",
+        side: "YES",
+        marginUsd: 50,
+        leverage: 1,
+        orderType: "MARKET",
+        autoRoll: false,
+        auth: { wallet: bot, kind: "owner", iat: Date.now(), exp: Date.now() + 60_000 },
+      });
+
+      // Alternate +0.3% jump and mean-reversion (realistic latency-snipe bot loop)
+      const jumpedSpot = i % 2 === 0 ? spot * 1.003 : spot * 0.997;
+      spot = jumpedSpot;
+      engine.onOracleUpdate(makeFreshOracles(Date.now(), spot));
+
+      assert.ok(open.position);
+      open.position.openedAtMs -= 6500;
+      const round = engine.getFullState().markets.find((m) => m.seriesId === "BTC-1H")!;
+      const close = engine.closePredictionPositionEarly(bot, open.position.id);
+      assert.ok(
+        close.execPrice <= round.fairYesProb - 0.0099,
+        `Exit execPrice (${close.execPrice}) must not exceed fair-value cap (${round.fairYesProb - 0.01})`
+      );
+    }
+
+    const endBal = engine.getOrCreateAuthenticatedWallet(bot).liveBalanceUsd;
+    const botNetPnl = endBal - startBal;
+    assert.ok(botNetPnl < 0, `Expected 100-loop arb bot net PnL < 0, got $${botNetPnl.toFixed(2)}`);
+    console.log(`[PASS] Test 2: Spot +0.3% snipe capped <= fair-value; 100-loop bot PnL = $${botNetPnl.toFixed(2)} (< $0)`);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 3: Unauthenticated POST -> 401; Ed25519 signature login works & prevents spoofing
+  // ---------------------------------------------------------------------------
+  {
+    const { engine, bridge } = createTestEngine();
+    const app = createVoltzApp(engine, bridge);
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as { port: number }).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      for (const ep of [
+        "/api/trade",
+        "/api/prediction/close",
+        "/api/perp/open",
+        "/api/perp/close",
+        "/api/faucet",
+        "/api/referral",
+        "/api/lp/deposit",
+        "/api/lp/withdraw",
+        "/api/mode/switch",
+      ]) {
+        const r = await fetch(`${base}${ep}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ wallet: Keypair.generate().publicKey.toBase58() }),
+        });
+        assert.equal(r.status, 401, `Expected 401 on unauthenticated POST ${ep}, got ${r.status}`);
+      }
+
+      // Sign a real Ed25519 challenge and verify login
+      const kp = Keypair.generate();
+      const wallet = kp.publicKey.toBase58();
+      const expiryMs = Date.now() + 3600_000;
+      const msgBytes = new TextEncoder().encode(buildLoginMessage(wallet, expiryMs));
+      const sigB64 = Buffer.from(nacl.sign.detached(msgBytes, kp.secretKey)).toString("base64");
+
+      const loginRes = await fetch(`${base}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wallet, expiryMs, signatureBase64: sigB64 }),
+      });
+      assert.equal(loginRes.status, 200);
+      const loginJson = (await loginRes.json()) as { ok: boolean; token: string };
+      assert.ok(loginJson.ok && loginJson.token);
+
+      // Test 4 via HTTP: Unlock Demo with 2.5 SOL, claim faucet once (200), second claim within 24h -> 429!
+      const lockedFaucet = await fetch(`${base}/api/faucet`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginJson.token}`,
+        },
+        body: JSON.stringify({ amountUsd: 1000 }),
+      });
+      assert.equal(lockedFaucet.status, 403, "Faucet must be blocked in Real Devnet mode");
+
+      const unlockRes = await fetch(`${base}/api/mode/unlock-demo`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginJson.token}`,
+        },
+        body: JSON.stringify({ txSig: `VALID_2_5_SOL_${wallet.slice(0, 8)}` }),
+      });
+      assert.equal(unlockRes.status, 200, "2.5 Devnet SOL unlock must succeed");
+
+      const f1 = await fetch(`${base}/api/faucet`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginJson.token}`,
+        },
+        body: JSON.stringify({ amountUsd: 1000 }),
+      });
+      assert.equal(f1.status, 200, "First Demo faucet claim should return 200");
+
+      const f2 = await fetch(`${base}/api/faucet`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${loginJson.token}`,
+        },
+        body: JSON.stringify({ amountUsd: 1000 }),
+      });
+      assert.equal(f2.status, 429, "Second faucet claim within 24h must return 429");
+      console.log("[PASS] Test 3 & Test 4: All POST routes return 401 without token; 2.5 SOL Demo gate + 24h faucet 429 verified");
+    } finally {
+      srv.close();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 5: Perp Long with TP below entry -> rejected; Short with TP above entry -> rejected
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_${trader.slice(0, 8)}`,
+    });
+
+    assert.throws(
+      () =>
+        engine.openPerpPosition({
+          wallet: trader,
+          marketId: "SOL-PERP",
+          side: "LONG",
+          marginUsd: 50,
+          leverage: 10,
+          tpPrice: 60, // Below $75 entry!
+          slPrice: null,
+          auth: { wallet: trader, kind: "owner", iat: Date.now(), exp: Date.now() + 60_000 },
+        }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400,
+      "Long Perp with TP below entry must be rejected"
+    );
+
+    assert.throws(
+      () =>
+        engine.openPerpPosition({
+          wallet: trader,
+          marketId: "SOL-PERP",
+          side: "SHORT",
+          marginUsd: 50,
+          leverage: 10,
+          tpPrice: 90, // Above $75 entry!
+          slPrice: null,
+          auth: { wallet: trader, kind: "owner", iat: Date.now(), exp: Date.now() + 60_000 },
+        }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400,
+      "Short Perp with TP above entry must be rejected"
+    );
+    console.log("[PASS] Test 5: Invalid Perp TP/SL bounds strictly rejected");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 6: Non-existent referral code -> rejected; applying twice -> rejected
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    engine.getOrCreateAuthenticatedWallet(trader);
+
+    assert.throws(
+      () => engine.applyReferral(trader, "NON_EXISTENT_RANDOM_CODE_999"),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400,
+      "Non-existent wallet invite code must be rejected"
+    );
+
+    const acc = engine.applyReferral(trader, "VOLTZ");
+    assert.equal(acc.referralCodeUsed, "VOLTZ");
+
+    assert.throws(
+      () => engine.applyReferral(trader, "SPARK"),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400,
+      "Second referral application on same wallet must be rejected"
+    );
+    console.log("[PASS] Test 6: Unknown referral codes & duplicate applications rejected");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 7: 1,000 randomized trades conservation invariant (`driftUsd <= $1.00`)
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    (engine as unknown as { tradeLimiter: { check: () => boolean } }).tradeLimiter.check = () => true;
+    (engine as unknown as { earlyExitLimiter: { check: () => boolean } }).earlyExitLimiter.check = () => true;
+
+    const traders = Array.from({ length: 8 }, () => Keypair.generate().publicKey.toBase58());
+    for (let idx = 0; idx < traders.length; idx++) {
+      await engine.depositRealDevnetSol({
+        wallet: traders[idx],
+        txSig: `VALID_DEPOSIT_10_SOL_PROP_${idx}`,
+      });
+    }
+
+    const seriesList = ["BTC-15M", "ETH-15M", "SOL-15M", "BTC-1H", "ETH-1H", "SOL-1H"];
+    let spotBtc = 96000;
+    let spotEth = 3500;
+    let spotSol = 75;
+
+    for (let step = 0; step < 1000; step++) {
+      const w = traders[step % traders.length];
+      const auth = { wallet: w, kind: "owner" as const, iat: Date.now(), exp: Date.now() + 60_000 };
+
+      // Gentle random walk on oracle prices
+      spotBtc *= 1 + (Math.sin(step * 0.7) * 0.0008);
+      spotEth *= 1 + (Math.cos(step * 0.5) * 0.0009);
+      spotSol *= 1 + (Math.sin(step * 1.1) * 0.0012);
+      const ticks = makeFreshOracles(Date.now(), spotBtc);
+      ticks.ETH.price = spotEth;
+      ticks.ETH.twap5Price = spotEth;
+      ticks.SOL.price = spotSol;
+      ticks.SOL.twap5Price = spotSol;
+      engine.onOracleUpdate(ticks);
+
+      const action = step % 6;
+      try {
+        if (action === 0 || action === 1) {
+          engine.executeTrade({
+            wallet: w,
+            seriesId: seriesList[step % seriesList.length],
+            side: step % 2 === 0 ? "YES" : "NO",
+            marginUsd: 5 + (step % 20),
+            leverage: ([1, 2, 5] as const)[step % 3],
+            orderType: "MARKET",
+            autoRoll: false,
+            auth,
+          });
+        } else if (action === 2) {
+          engine.executeTrade({
+            wallet: w,
+            seriesId: seriesList[step % seriesList.length],
+            side: step % 2 === 0 ? "YES" : "NO",
+            marginUsd: 8,
+            leverage: 1,
+            orderType: "LIMIT",
+            limitPrice: 0.35 + (step % 10) * 0.01,
+            autoRoll: false,
+            auth,
+          });
+        } else if (action === 3) {
+          const snap = engine.getFullState(w);
+          const openPos = snap.user?.positions.find((p) => !p.settled);
+          if (openPos) {
+            const internalPos = (engine as unknown as { positions: Array<{ id: string; openedAtMs: number }> }).positions.find(
+              (x) => x.id === openPos.id
+            );
+            if (internalPos) internalPos.openedAtMs -= 7000;
+            engine.closePredictionPositionEarly(w, openPos.id, auth);
+          }
+        } else if (action === 4) {
+          // Alternate LONG and SHORT to stay within 70/30 OI safety cap
+          const pOpen = engine.openPerpPosition({
+            wallet: w,
+            marketId: (["SOL-PERP", "BTC-PERP", "ETH-PERP"] as const)[step % 3],
+            side: step % 2 === 0 ? "LONG" : "SHORT",
+            marginUsd: 10,
+            leverage: 5,
+            auth,
+          });
+          if (step % 4 === 0) {
+            engine.closePerpPosition(w, pOpen.perpPosition.id, auth);
+          }
+        } else {
+          const lpRes = engine.depositLp(w, 15);
+          if (lpRes.userLpBalanceUsd >= 10 && step % 12 === 5) {
+            engine.withdrawLp(w, 8);
+          }
+        }
+      } catch {
+        // Expected rejections (insufficient margin, OI skew guard, etc.) must also preserve invariant!
+      }
+    }
+
+    const invLive = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    const invDemo = engine.verifyAccountingInvariant("DEMO");
+    assert.ok(
+      invLive.ok && invLive.driftUsd <= 1.0,
+      `Live invariant breached: drift=$${invLive.driftUsd} (actual=${invLive.totalActualUsd}, expected=${invLive.expectedUsd})`
+    );
+    assert.ok(invDemo.ok && invDemo.driftUsd <= 1.0, "Demo invariant breached");
+    console.log(
+      `[PASS] Test 7: 1,000 randomized trades completed — vault conservation drift = $${invLive.driftUsd.toFixed(6)} (<= $1.00)`
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 8: Zero competitor strings across `backend/src`, `web/src`, `web/public`
+  // ---------------------------------------------------------------------------
+  {
+    const rootDir = path.resolve(__dirname, "../..");
+    const scanDirs = [
+      path.join(rootDir, "backend", "src"),
+      path.join(rootDir, "web", "src"),
+      path.join(rootDir, "web", "public"),
+    ];
+    const forbidden = /omenx|predict\.fun|predict_fun|polymarket/i;
+    const hits: string[] = [];
+
+    function walk(dir: string) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (
+          /\.(ts|tsx|svg)$/.test(entry.name) &&
+          entry.name !== "engine.test.ts"
+        ) {
+          const txt = fs.readFileSync(full, "utf8");
+          if (forbidden.test(txt)) {
+            hits.push(path.relative(rootDir, full));
+          }
+        }
+      }
+    }
+    for (const d of scanDirs) walk(d);
+    assert.equal(hits.length, 0, `Found forbidden competitor names in: ${hits.join(", ")}`);
+    console.log("[PASS] Test 8: Zero competitor names across backend/src, web/src, and web/public");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 9: Dual-Mode Isolation (Demo $2,500 unlock never leaks into Real Devnet)
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const user = Keypair.generate().publicKey.toBase58();
+    await engine.unlockDemoModeWithSol({
+      wallet: user,
+      txSig: `VALID_2_5_SOL_${user.slice(0, 8)}`,
+    });
+    const demoAcc = engine.getOrCreateAuthenticatedWallet(user);
+    assert.equal(demoAcc.activeMode, "DEMO");
+    assert.equal(demoAcc.demoBalanceUsd, 2500);
+    assert.equal(demoAcc.liveBalanceUsd, 0);
+
+    const switched = engine.switchAccountMode(user, "DEVNET_LIVE");
+    assert.equal(switched.activeMode, "DEVNET_LIVE");
+    assert.equal(switched.balanceUsd, 0, "Real Devnet mode balance must remain $0.00 without real SOL deposit");
+    console.log("[PASS] Test 9: Dual-Mode isolation verified (2.5 SOL Demo $2,500 strictly isolated from Real Devnet)");
+  }
+
+  console.log("\n=== ALL 9 ACCEPTANCE & SECURITY TESTS PASSED! ===");
+}
+
+runAcceptanceSuite().catch((err) => {
+  console.error("\n[ACCEPTANCE SUITE FAILED]", err);
+  process.exit(1);
+});

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" fill="none">
+  <rect width="860" height="360" rx="22" fill="#0B0B0E"/>
+  <rect x="1" y="1" width="858" height="358" rx="21" stroke="#242429" stroke-width="2"/>
+
+  <!-- Left Column: Onboarding -->
+  <rect x="36" y="54" width="210" height="112" rx="16" fill="#141418" stroke="#2E2E36"/>
+  <rect x="54" y="72" width="76" height="22" rx="6" fill="#E8FF00"/>
+  <text x="64" y="87" fill="#09090B" font-family="Inter, sans-serif" font-size="11" font-weight="800">WEB2 + WEB3</text>
+  <text x="54" y="116" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="15" font-weight="700">Privy Social Login</text>
+  <text x="54" y="138" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">Gmail • Email • Passkey</text>
+  <text x="54" y="154" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">+ Phantom &amp; Solflare</text>
+
+  <rect x="36" y="194" width="210" height="112" rx="16" fill="#141418" stroke="#2E2E36"/>
+  <text x="54" y="226" fill="#E8FF00" font-family="Inter, sans-serif" font-size="12" font-weight="700">ZERO POPUPS</text>
+  <text x="54" y="250" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="15" font-weight="700">1-Click Session Keys</text>
+  <text x="54" y="272" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">Scoped Solana PDA cap</text>
+  <text x="54" y="288" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">~400ms execution finality</text>
+
+  <!-- Connector Arrows -->
+  <path d="M 246 110 L 316 155" stroke="#E8FF00" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <path d="M 246 250 L 316 205" stroke="#E8FF00" stroke-width="2.5" stroke-dasharray="5 4"/>
+
+  <!-- Center Core: Unified Engine -->
+  <rect x="316" y="72" width="236" height="216" rx="20" fill="#121216" stroke="#E8FF00" stroke-width="2"/>
+  <text x="434" y="106" text-anchor="middle" fill="#E8FF00" font-family="Inter, sans-serif" font-size="11" font-weight="800">UNIFIED SOLANA CORE</text>
+  <text x="434" y="132" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="18" font-weight="800">Voltz Hybrid Engine</text>
+  <rect x="338" y="150" width="192" height="36" rx="8" fill="#1B1B22"/>
+  <text x="434" y="173" text-anchor="middle" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12" font-weight="600">FIFO Limit CLOB (0% Maker)</text>
+  <rect x="338" y="194" width="192" height="36" rx="8" fill="#1B1B22"/>
+  <text x="434" y="217" text-anchor="middle" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12" font-weight="600">Dynamic Gaussian pm-AMM</text>
+  <rect x="338" y="238" width="192" height="34" rx="8" fill="#E8FF00" fill-opacity="0.14"/>
+  <text x="434" y="259" text-anchor="middle" fill="#E8FF00" font-family="Inter, sans-serif" font-size="12" font-weight="700">6.80% APY Yield Collateral</text>
+
+  <!-- Right Arrows -->
+  <path d="M 552 145 L 614 110" stroke="#FFFFFF" stroke-width="2"/>
+  <path d="M 552 215 L 614 250" stroke="#FFFFFF" stroke-width="2"/>
+
+  <!-- Right Column: Markets -->
+  <rect x="614" y="48" width="210" height="118" rx="16" fill="#141418" stroke="#2E2E36"/>
+  <text x="632" y="76" fill="#E8FF00" font-family="Inter, sans-serif" font-size="11" font-weight="800">VOLTZ BOOST</text>
+  <text x="632" y="100" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="15" font-weight="700">Leveraged Outcomes</text>
+  <text x="632" y="122" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">BTC • ETH • SOL</text>
+  <text x="632" y="140" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12" font-weight="600">5m / 15m / 1h • 1x–10x</text>
+
+  <rect x="614" y="194" width="210" height="118" rx="16" fill="#141418" stroke="#2E2E36"/>
+  <text x="632" y="222" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11" font-weight="800">DEEP LIQUIDITY</text>
+  <text x="632" y="246" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="15" font-weight="700">Crypto Perpetuals</text>
+  <text x="632" y="268" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">BTC-PERP • ETH-PERP • SOL-PERP</text>
+  <text x="632" y="286" fill="#E8FF00" font-family="Inter, sans-serif" font-size="12" font-weight="700">Up to 50x Long / Short</text>
+</svg>

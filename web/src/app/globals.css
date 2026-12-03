@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/* =========================================================================
+   VOLT MARKETS — Predict.fun Minimalist Design System
+   Palette: Electric Volt Neon Yellow (#E8FF00) + Pure Black / Crisp White
+   Supports seamless Dark Mode (default) and Light Mode via [data-theme]
+   ========================================================================= */
+
+:root,
+[data-theme="dark"] {
+  --bg-page: #09090b;
+  --bg-surface: #111114;
+  --bg-elevated: #18181c;
+  --bg-muted: #202026;
+  --border-color: #26262e;
+  --border-strong: #383842;
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  /* Signature Neon Volt Yellow */
+  --volt: #e8ff00;
+  --volt-hover: #d8ef00;
+  --volt-ink: #09090b;
+  --volt-soft: rgba(232, 255, 0, 0.12);
+  --volt-border: rgba(232, 255, 0, 0.42);
+  --volt-text-accent: #e8ff00;
+
+  /* Clean Semantic Outcome Accents */
+  --yes-color: #16c784;
+  --yes-soft: rgba(22, 199, 132, 0.12);
+  --no-color: #ea3943;
+  --no-soft: rgba(234, 57, 67, 0.12);
+}
+
+[data-theme="light"] {
+  --bg-page: #f7f7f8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f1f4;
+  --bg-muted: #e6e6eb;
+  --border-color: #e2e2e8;
+  --border-strong: #c8c8d2;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+
+  /* Neon Volt Yellow stays punchy on Light Mode with #09090B ink! */
+  --volt: #e8ff00;
+  --volt-hover: #d6ec00;
+  --volt-ink: #09090b;
+  --volt-soft: rgba(215, 238, 0, 0.25);
+  --volt-border: #b8cc00;
+  --volt-text-accent: #09090b;
+
+  --yes-color: #0d9f68;
+  --yes-soft: rgba(13, 159, 104, 0.11);
+  --no-color: #dc2626;
+  --no-soft: rgba(220, 38, 38, 0.1);
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+  transition: background-color 160ms ease, color 160ms ease;
+  overflow-x: hidden;
+}
+
+/* Predict.fun style crisp reusable utility classes */
+.volt-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+}
+
+.volt-card-hover {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+.volt-card-hover:hover {
+  border-color: var(--border-strong);
+}
+
+.volt-btn {
+  background-color: var(--volt);
+  color: var(--volt-ink);
+  font-weight: 700;
+  border-radius: 12px;
+  transition: background-color 140ms ease, transform 100ms ease;
+}
+.volt-btn:hover {
+  background-color: var(--volt-hover);
+}
+.volt-btn:active {
+  transform: scale(0.99);
+}
+
+.volt-surface-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+/* Solana Wallet Adapter Modal clean styling */
+.wallet-adapter-button {
+  background-color: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 12px !important;
+  height: 38px !important;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}

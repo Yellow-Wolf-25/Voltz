@@ -1,0 +1,1347 @@
+{
+  "address": "DaTxZgGFGKNhURZTBmYoWbDuqmiFcohWNRAZ4c3GiFf",
+  "metadata": {
+    "name": "zerowick_pm",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "ZeroWick: Sub-Minute Streaming Prediction Perps powered by Dynamic pm-AMM & Predict.fun/Polymarket Fee Curves"
+  },
+  "instructions": [
+    {
+      "name": "close_perp_position",
+      "docs": [
+        "Closes an open SOL/ETH/BTC Perp position at live oracle mark price, settling PnL & funding."
+      ],
+      "discriminator": [
+        243,
+        3,
+        225,
+        178,
+        43,
+        96,
+        112,
+        184
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "perp_position"
+          ]
+        },
+        {
+          "name": "perp_position",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "oracle_mark_price_e6",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "close_prediction_early",
+      "docs": [
+        "OmenX-style early exit: sells an active 5m/15m/1h outcome position before expiry at live mark odds."
+      ],
+      "discriminator": [
+        191,
+        245,
+        140,
+        141,
+        210,
+        136,
+        240,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "user_position"
+          ]
+        },
+        {
+          "name": "market_round"
+        },
+        {
+          "name": "user_position",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_session",
+      "discriminator": [
+        242,
+        193,
+        143,
+        179,
+        150,
+        25,
+        122,
+        227
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "session_authority",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "arg",
+                "path": "delegate"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "delegate",
+          "type": "pubkey"
+        },
+        {
+          "name": "max_spend_e6",
+          "type": "u64"
+        },
+        {
+          "name": "valid_until_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "deposit_lp",
+      "discriminator": [
+        83,
+        107,
+        16,
+        26,
+        26,
+        20,
+        130,
+        56
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "lp_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  112,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount_e6",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize_protocol",
+      "docs": [
+        "Initializes the global Volt Markets configuration and unified cross-product LP vault",
+        "backing both 5m/15m/1h Leveraged Prediction Markets and BTC/ETH/SOL Perpetuals."
+      ],
+      "discriminator": [
+        188,
+        233,
+        252,
+        106,
+        134,
+        146,
+        202,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "global_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "base_taker_fee_bps",
+          "type": "u16"
+        },
+        {
+          "name": "maker_rebate_bps",
+          "type": "u16"
+        },
+        {
+          "name": "yield_apy_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "open_perp_position",
+      "docs": [
+        "Opens a SOL-PERP (0), ETH-PERP (1), or BTC-PERP (2) Perpetual Futures position (1x–50x leverage)."
+      ],
+      "discriminator": [
+        74,
+        120,
+        242,
+        19,
+        84,
+        93,
+        80,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "global_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "perp_position",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "asset_index",
+          "type": "u8"
+        },
+        {
+          "name": "position_nonce",
+          "type": "u64"
+        },
+        {
+          "name": "is_long",
+          "type": "bool"
+        },
+        {
+          "name": "margin_e6",
+          "type": "u64"
+        },
+        {
+          "name": "leverage_x",
+          "type": "u8"
+        },
+        {
+          "name": "oracle_entry_price_e6",
+          "type": "u64"
+        },
+        {
+          "name": "tp_price_e6",
+          "type": "u64"
+        },
+        {
+          "name": "sl_price_e6",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "open_round",
+      "docs": [
+        "Opens a 5m (300s), 15m (900s), or 1h (3600s) BTC/ETH/SOL prediction market round."
+      ],
+      "discriminator": [
+        66,
+        235,
+        123,
+        240,
+        8,
+        35,
+        185,
+        159
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "global_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market_round",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  117,
+                  110,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "series_id"
+              },
+              {
+                "kind": "arg",
+                "path": "round_number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "series_id",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        },
+        {
+          "name": "round_number",
+          "type": "u64"
+        },
+        {
+          "name": "strike_price_e6",
+          "type": "u64"
+        },
+        {
+          "name": "duration_secs",
+          "type": "u32"
+        },
+        {
+          "name": "initial_liquidity_l0_e6",
+          "type": "u64"
+        },
+        {
+          "name": "fee_mode",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "place_order",
+      "docs": [
+        "Places a standard (1x) or OmenX-style Boosted (2x–10x leveraged) Prediction Market order!"
+      ],
+      "discriminator": [
+        51,
+        194,
+        155,
+        175,
+        109,
+        130,
+        96,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "trader_owner"
+        },
+        {
+          "name": "session_authority",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "global_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market_round",
+          "writable": true
+        },
+        {
+          "name": "user_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "market_round"
+              },
+              {
+                "kind": "account",
+                "path": "trader_owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "side_yes",
+          "type": "bool"
+        },
+        {
+          "name": "margin_e6",
+          "type": "u64"
+        },
+        {
+          "name": "leverage_x",
+          "type": "u8"
+        },
+        {
+          "name": "max_cost_e6",
+          "type": "u64"
+        },
+        {
+          "name": "is_maker_limit",
+          "type": "bool"
+        },
+        {
+          "name": "limit_price_e6",
+          "type": "u64"
+        },
+        {
+          "name": "pyth_conf_bps",
+          "type": "u16"
+        },
+        {
+          "name": "has_referral",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "resolve_round",
+      "discriminator": [
+        165,
+        114,
+        237,
+        158,
+        1,
+        36,
+        70,
+        254
+      ],
+      "accounts": [
+        {
+          "name": "crank",
+          "signer": true
+        },
+        {
+          "name": "market_round",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "oracle_settlement_price_e6",
+          "type": "u64"
+        },
+        {
+          "name": "oracle_publish_ts",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "revoke_session",
+      "discriminator": [
+        86,
+        92,
+        198,
+        120,
+        144,
+        2,
+        7,
+        194
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "session_authority"
+          ]
+        },
+        {
+          "name": "session_authority",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "session_authority.delegate",
+                "account": "SessionAuthority"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "settle_position",
+      "discriminator": [
+        33,
+        156,
+        74,
+        218,
+        215,
+        42,
+        112,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "crank",
+          "signer": true
+        },
+        {
+          "name": "global_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "market_round"
+        },
+        {
+          "name": "user_position",
+          "writable": true
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "GlobalConfig",
+      "discriminator": [
+        149,
+        8,
+        156,
+        202,
+        160,
+        252,
+        176,
+        217
+      ]
+    },
+    {
+      "name": "LpPosition",
+      "discriminator": [
+        105,
+        241,
+        37,
+        200,
+        224,
+        2,
+        252,
+        90
+      ]
+    },
+    {
+      "name": "LpVault",
+      "discriminator": [
+        189,
+        45,
+        167,
+        23,
+        91,
+        118,
+        105,
+        190
+      ]
+    },
+    {
+      "name": "MarketRound",
+      "discriminator": [
+        147,
+        223,
+        102,
+        133,
+        151,
+        224,
+        135,
+        209
+      ]
+    },
+    {
+      "name": "PerpPosition",
+      "discriminator": [
+        49,
+        27,
+        181,
+        207,
+        128,
+        154,
+        176,
+        45
+      ]
+    },
+    {
+      "name": "SessionAuthority",
+      "discriminator": [
+        48,
+        9,
+        30,
+        120,
+        134,
+        35,
+        172,
+        170
+      ]
+    },
+    {
+      "name": "UserPosition",
+      "discriminator": [
+        251,
+        248,
+        209,
+        245,
+        83,
+        234,
+        17,
+        27
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "InvalidFeeConfig",
+      "msg": "Invalid fee configuration"
+    },
+    {
+      "code": 6001,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidLeverage",
+      "msg": "Invalid leverage multiplier"
+    },
+    {
+      "code": 6003,
+      "name": "InvalidAsset",
+      "msg": "Invalid asset index"
+    },
+    {
+      "code": 6004,
+      "name": "SessionExpired",
+      "msg": "Session delegation has expired"
+    },
+    {
+      "code": 6005,
+      "name": "UnauthorizedSession",
+      "msg": "Unauthorized session authority"
+    },
+    {
+      "code": 6006,
+      "name": "SessionLimitExceeded",
+      "msg": "Session spend cap exceeded"
+    },
+    {
+      "code": 6007,
+      "name": "InvalidDuration",
+      "msg": "Invalid market round duration"
+    },
+    {
+      "code": 6008,
+      "name": "InvalidOraclePrice",
+      "msg": "Invalid oracle price"
+    },
+    {
+      "code": 6009,
+      "name": "StaleOraclePrice",
+      "msg": "Stale oracle timestamp"
+    },
+    {
+      "code": 6010,
+      "name": "InsufficientLiquidity",
+      "msg": "Insufficient initial pm-AMM liquidity"
+    },
+    {
+      "code": 6011,
+      "name": "RoundClosed",
+      "msg": "Market round is closed"
+    },
+    {
+      "code": 6012,
+      "name": "SlippageExceeded",
+      "msg": "Slippage limit exceeded"
+    },
+    {
+      "code": 6013,
+      "name": "AlreadyResolved",
+      "msg": "Market round already resolved"
+    },
+    {
+      "code": 6014,
+      "name": "RoundNotExpired",
+      "msg": "Market round has not expired"
+    },
+    {
+      "code": 6015,
+      "name": "RoundNotResolved",
+      "msg": "Market round must be resolved first"
+    },
+    {
+      "code": 6016,
+      "name": "AlreadySettled",
+      "msg": "Position already settled"
+    }
+  ],
+  "types": [
+    {
+      "name": "GlobalConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "base_taker_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "maker_rebate_bps",
+            "type": "u16"
+          },
+          {
+            "name": "yield_apy_bps",
+            "type": "u16"
+          },
+          {
+            "name": "total_rounds_opened",
+            "type": "u64"
+          },
+          {
+            "name": "total_volume_e6",
+            "type": "u64"
+          },
+          {
+            "name": "total_perp_volume_e6",
+            "type": "u64"
+          },
+          {
+            "name": "total_taker_fees_e6",
+            "type": "u64"
+          },
+          {
+            "name": "total_maker_rebates_e6",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares_e6",
+            "type": "u64"
+          },
+          {
+            "name": "deposited_e6",
+            "type": "u64"
+          },
+          {
+            "name": "predict_points",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LpVault",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "total_assets_e6",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares_e6",
+            "type": "u64"
+          },
+          {
+            "name": "cumulative_lp_fees_e6",
+            "type": "u64"
+          },
+          {
+            "name": "cumulative_lvr_saved_e6",
+            "type": "u64"
+          },
+          {
+            "name": "last_yield_ts",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketRound",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "series_id",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "round_number",
+            "type": "u64"
+          },
+          {
+            "name": "strike_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "settlement_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "start_ts",
+            "type": "i64"
+          },
+          {
+            "name": "expiry_ts",
+            "type": "i64"
+          },
+          {
+            "name": "l0_e6",
+            "type": "u64"
+          },
+          {
+            "name": "x_yes_e6",
+            "type": "u64"
+          },
+          {
+            "name": "y_no_e6",
+            "type": "u64"
+          },
+          {
+            "name": "yes_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "volume_e6",
+            "type": "u64"
+          },
+          {
+            "name": "open_interest_e6",
+            "type": "u64"
+          },
+          {
+            "name": "fee_mode",
+            "type": "u8"
+          },
+          {
+            "name": "resolved",
+            "type": "bool"
+          },
+          {
+            "name": "outcome_yes",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PerpPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "asset_index",
+            "type": "u8"
+          },
+          {
+            "name": "position_nonce",
+            "type": "u64"
+          },
+          {
+            "name": "is_long",
+            "type": "bool"
+          },
+          {
+            "name": "margin_e6",
+            "type": "u64"
+          },
+          {
+            "name": "leverage_x",
+            "type": "u8"
+          },
+          {
+            "name": "notional_e6",
+            "type": "u64"
+          },
+          {
+            "name": "entry_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "liq_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "tp_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "sl_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "opened_ts",
+            "type": "i64"
+          },
+          {
+            "name": "closed",
+            "type": "bool"
+          },
+          {
+            "name": "realized_payout_e6",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SessionAuthority",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "delegate",
+            "type": "pubkey"
+          },
+          {
+            "name": "max_spend_e6",
+            "type": "u64"
+          },
+          {
+            "name": "spent_e6",
+            "type": "u64"
+          },
+          {
+            "name": "valid_until_ts",
+            "type": "i64"
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UserPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "round",
+            "type": "pubkey"
+          },
+          {
+            "name": "yes_shares_e6",
+            "type": "u64"
+          },
+          {
+            "name": "no_shares_e6",
+            "type": "u64"
+          },
+          {
+            "name": "entry_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "margin_e6",
+            "type": "u64"
+          },
+          {
+            "name": "leverage_x",
+            "type": "u8"
+          },
+          {
+            "name": "liq_share_price_e6",
+            "type": "u64"
+          },
+          {
+            "name": "payout_e6",
+            "type": "u64"
+          },
+          {
+            "name": "yield_earned_e6",
+            "type": "u64"
+          },
+          {
+            "name": "opened_ts",
+            "type": "i64"
+          },
+          {
+            "name": "settled",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

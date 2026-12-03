@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: voltz-engine
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: SOLANA_CLUSTER
+        value: devnet
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com
+      # Set to your Vercel URL, e.g. https://voltz.vercel.app (comma-separated for several). Fails closed if empty.
+      - key: CORS_ORIGIN
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: FAUCET_ENABLED
+        value: "true"
+      - key: BASE_TAKER_FEE_BPS
+        value: "200"
+      - key: PERP_TAKER_FEE_BPS
+        value: "2"
+      - key: MAKER_REBATE_SHARE_BPS
+        value: "2500"
+      - key: COLLATERAL_YIELD_APY_BPS
+        value: "680"
+      - key: VOLT_PROGRAM_ID
+        value: DaTxZgGFGKNhURZTBmYoWbDuqmiFcohWNRAZ4c3GiFf
+      # Neon.tech PostgreSQL connection string (optional; falls back to ephemeral .data/voltz-state.json if unset)
+      - key: DATABASE_URL
+        sync: false
+      - key: DEPLOYER_PRIVATE_KEY
+        sync: false
+      - key: KEEPER_PRIVATE_KEY
+        sync: false
+      - key: ORBITFLARE_RPC_URL
+        sync: false

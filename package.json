@@ -1,0 +1,18 @@
+{
+  "name": "volt-markets-monorepo",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Volt Markets — Leveraged 5m/15m/1h Prediction Markets & Perpetuals on Solana (pm-AMM + Hybrid CLOB + Predict.fun Fees)",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix web install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix web run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:web": "npm --prefix web run build",
+    "build:contracts": "wsl -e bash -lc \"cd $(wslpath -a './contracts') && anchor build\"",
+    "test:contracts": "cargo test --manifest-path contracts/programs/zerowick_pm/Cargo.toml",
+    "deploy:solana": "node scripts/deploy-solana.mjs",
+    "deploy:testnet": "node scripts/deploy-solana.mjs --cluster testnet",
+    "deploy:devnet": "node scripts/deploy-solana.mjs --cluster devnet"
+  }
+}

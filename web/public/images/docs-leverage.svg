@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 280" fill="none">
+  <rect width="860" height="280" rx="22" fill="#0B0B0E"/>
+  <rect x="1" y="1" width="858" height="278" rx="21" stroke="#242429" stroke-width="2"/>
+
+  <!-- Card 1: 1x Standard Prediction -->
+  <rect x="32" y="34" width="248" height="212" rx="16" fill="#141418" stroke="#27272A"/>
+  <rect x="52" y="54" width="88" height="24" rx="6" fill="#27272A"/>
+  <text x="64" y="70" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="11" font-weight="700">1x STANDARD</text>
+  <text x="52" y="104" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="800">Classic Outcome</text>
+  <text x="52" y="130" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• Buy YES/NO 1¢–99¢</text>
+  <text x="52" y="152" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• Zero liquidation risk</text>
+  <text x="52" y="174" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• Redeem $1.00 at 5m/15m/1h</text>
+  <text x="52" y="216" fill="#10B981" font-family="Inter, sans-serif" font-size="12" font-weight="700">Zero Liquidation Risk</text>
+
+  <!-- Card 2: 2x-10x Voltz Boost -->
+  <rect x="306" y="34" width="248" height="212" rx="16" fill="#141418" stroke="#E8FF00" stroke-width="1.8"/>
+  <rect x="326" y="54" width="106" height="24" rx="6" fill="#E8FF00"/>
+  <text x="338" y="70" fill="#09090B" font-family="Inter, sans-serif" font-size="11" font-weight="800">2x–10x BOOST</text>
+  <text x="326" y="104" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="800">Voltz Event Margin</text>
+  <text x="326" y="130" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12">• Amplify 5m / 15m / 1h odds</text>
+  <text x="326" y="152" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12">• Close early anytime pre-expiry</text>
+  <text x="326" y="174" fill="#E4E4E7" font-family="Inter, sans-serif" font-size="12">• Isolated liquidation guard</text>
+  <text x="326" y="216" fill="#E8FF00" font-family="Inter, sans-serif" font-size="12" font-weight="700">Capital-Efficient Odds</text>
+
+  <!-- Card 3: 1x-50x Crypto Perps -->
+  <rect x="580" y="34" width="248" height="212" rx="16" fill="#141418" stroke="#27272A"/>
+  <rect x="600" y="54" width="96" height="24" rx="6" fill="#FFFFFF"/>
+  <text x="612" y="70" fill="#09090B" font-family="Inter, sans-serif" font-size="11" font-weight="800">UP TO 50x</text>
+  <text x="600" y="104" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="16" font-weight="800">SOL • ETH • BTC Perps</text>
+  <text x="600" y="130" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• No expiry • Long &amp; Short</text>
+  <text x="600" y="152" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• Live 1h Funding + TP/SL</text>
+  <text x="600" y="174" fill="#A1A1AA" font-family="Inter, sans-serif" font-size="12">• 0% Maker / 2 bps Taker</text>
+  <text x="600" y="216" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="12" font-weight="700">Institutional Execution</text>
+</svg>
