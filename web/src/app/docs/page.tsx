@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, CheckCircle2, Layers, Lock, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, Layers, Lock, Shield, ShieldCheck, Zap } from "lucide-react";
 import { MatchVerifierCard } from "@/components/MatchVerifierCard";
 
 const SECTIONS = [
@@ -12,7 +12,8 @@ const SECTIONS = [
   { id: "perps", shortLabel: "Perps", label: "4. SOL, ETH & BTC Perpetuals" },
   { id: "pm-amm", shortLabel: "pm-AMM & Fees", label: "5. Dynamic pm-AMM & Fee Curve" },
   { id: "auth-deploy", shortLabel: "Auth & Program", label: "6. Ed25519 Auth & Solana Program" },
-  { id: "match-verifier", shortLabel: "2h Merkle Proof", label: "7. Verifiable 2h Matching Engine" },
+  { id: "v2-markets-shield", shortLabel: "Catalog & Shield", label: "7. IPO, Catalyst & Voltz Shield" },
+  { id: "match-verifier", shortLabel: "2h Merkle Proof", label: "8. Verifiable 2h Matching Engine" },
 ];
 
 export default function DocsPage() {
@@ -269,7 +270,62 @@ export default function DocsPage() {
             </p>
           </section>
 
-          {/* Section 7 */}
+          {/* Section 7: IPO, Hackathon, Max-Loss Catalysts & 1-Click Voltz Shield */}
+          <section id="v2-markets-shield" className="volt-card scroll-mt-24 p-5 sm:p-7 space-y-5">
+            <div className="flex items-center gap-2">
+              <Shield className="h-5 w-5 shrink-0" />
+              <h2 className="text-xl sm:text-2xl font-extrabold">
+                7. IPO, Hackathon, Max-Loss Catalyst Markets &amp; 1-Click Voltz Shield
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              Beyond 5m/15m/1h crypto rounds, Voltz supports structured event markets and atomic cross-product hedging backed by deterministic resolution metadata and on-chain safety invariants:
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
+              <div
+                className="rounded-xl p-4 space-y-2"
+                style={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-color)" }}
+              >
+                <div className="text-sm font-extrabold">IPO, Hackathon &amp; Zero-Liq Catalyst Markets</div>
+                <p className="leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  Trade IPO debut valuation/close brackets, Solana Hackathon milestones, and earnings catalyst moves (NVDA, TSLA, SOL) with <strong>zero mid-event liquidation</strong> and <strong>max loss strictly capped at posted USDC collateral</strong>.
+                </p>
+                <ul className="space-y-1.5 pt-1" style={{ color: "var(--text-secondary)" }}>
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--yes-color)" }} />
+                    <span>Explicit primary <code className="font-mono">resolutionSource</code> &amp; ISO UTC <code className="font-mono">resolutionTime</code> on every contract.</span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--yes-color)" }} />
+                    <span><strong>24h Dispute Window &amp; 100% Invalid Refund:</strong> Cancelled, postponed (&gt;30d), or ambiguous markets return 100% net collateral in USDC with strict double-claim prevention (<code className="font-mono">claim_invalid_refund</code>).</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div
+                className="rounded-xl p-4 space-y-2"
+                style={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-color)" }}
+              >
+                <div className="text-sm font-extrabold">1-Click Voltz Shield (Atomic Perp Hedge)</div>
+                <p className="leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  Pair any leveraged <code className="font-mono">SOL-PERP</code>, <code className="font-mono">ETH-PERP</code>, or <code className="font-mono">BTC-PERP</code> position with an opposite short-window (<code className="font-mono">5m</code>/<code className="font-mono">15m</code>/<code className="font-mono">1h</code>) prediction shield in one atomic order:
+                </p>
+                <ul className="space-y-1.5 pt-1" style={{ color: "var(--text-secondary)" }}>
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--yes-color)" }} />
+                    <span><strong>LONG Perp + NO Shield</strong> cushions sudden downside wicks; <strong>SHORT Perp + YES Shield</strong> cushions short squeezes.</span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "var(--yes-color)" }} />
+                    <span>Pre-flight margin check + automatic rollback of the perp leg if the shield leg fails, keeping LP vault conservation exact.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* Section 8: Verifiable 2h Matching Engine */}
           <section id="match-verifier" className="scroll-mt-24">
             <MatchVerifierCard />
           </section>

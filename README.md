@@ -6,7 +6,27 @@ Unified, share-accounted vault backing BTC/ETH/SOL prediction markets (1x–10x 
 - **Backend:** `backend/` (Express + WebSocket + optional Neon PostgreSQL snapshot store, deploys to Render Free via `render.yaml`)
 - **Frontend:** `web/` (Next.js, deploys to Vercel Free)
 - **Database:** Neon.tech Free PostgreSQL (auto-creates `voltz_state` table on boot when `DATABASE_URL` is set; falls back to `.data/voltz-state.json` locally)
-- **Audit & fixes:** see `SECURITY_AUDIT.md`
+- **Architecture & Matching Spec:** see [`ARCHITECTURE.md`](./ARCHITECTURE.md) and [`MATCHING_DESIGN.md`](./MATCHING_DESIGN.md)
+- **Audit & fixes:** see [`SECURITY_AUDIT.md`](./SECURITY_AUDIT.md)
+
+## v2 Protocol Features
+
+### 1. IPO, Hackathon & Zero-Liquidation Max-Loss Catalyst Markets
+- **IPO Markets:** Listing-day close above/below offer price, debut valuation brackets, and listing-date milestones (e.g., Stripe, SpaceX/Starlink, Databricks, Anduril).
+- **Hackathon Markets:** Solana Perps & Prediction Markets Hackathon tracks, total submissions over/under, prize pool brackets, and top-judged mechanism types.
+- **Zero-Liquidation Max-Loss Catalyst Markets:** Earnings & protocol catalyst windows (e.g., NVDA, TSLA, SOL) where **max loss is strictly capped at posted USDC collateral** (`zeroLiquidation: true`, zero gap-liquidation bad debt, automatic USDC settlement).
+- **Explicit Resolution, Dispute & Refund Rules:** Every market publishes a deterministic `resolutionSource`, ISO 8601 UTC `resolutionTime`, **24-hour dispute window** (`RoundResolutionState` PDA), and **100% net collateral refund in USDC** on invalid/cancelled/ambiguous outcomes with strict double-claim prevention (`claim_invalid_refund`).
+
+### 2. 1-Click Voltz Shield (Atomic Perp + Prediction Hedge)
+- Atomically pairs any leveraged perpetual (`SOL-PERP`, `ETH-PERP`, `BTC-PERP`, 1x–50x) with an opposite short-window prediction shield (`5m`, `15m`, or `1h`) in a single order (`POST /api/v2/shield/open`):
+  - `LONG` perp → paired with a `NO` downside shield.
+  - `SHORT` perp → paired with a `YES` upside squeeze shield.
+- Pre-flight margin validation + **atomic rollback** if the second leg fails, preserving strict LP vault conservation.
+
+### 3. Offchain Matching + 2-Hour Onchain Merkle Commitments (15-Day Pruning)
+- Offchain FIFO CLOB + Dynamic Gaussian pm-AMM matching delivers sub-50ms fills with zero per-order gas overhead.
+- Every **2 hours**, a domain-separated SHA-256 Merkle root (`0x00` leaf / `0x01` internal node) of all matched trades is anchored immutably on Solana via `publish_batch_commitment` (`MatchBatchCommitment` PDA).
+- **Automatic 15-Day Raw Order Pruning:** Raw orderbook rows are pruned after 15 days to keep storage bounded, while on-chain Merkle roots and compact inclusion proofs (depth `<= 32`) are retained permanently so any historical match remains cryptographically verifiable in-app (`/docs` Match Verifier & `POST /api/v2/commitments/verify`). See [`MATCHING_DESIGN.md`](./MATCHING_DESIGN.md) for full tradeoffs and proof format.
 
 ## Two modes
 | Mode | Funds | How |
