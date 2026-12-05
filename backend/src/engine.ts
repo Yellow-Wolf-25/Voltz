@@ -17,6 +17,13 @@ import {
 import { AssetSymbol, OracleTick, PYTH_FEEDS } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
 import {
+  BatchCommitmentSummary,
+  CompactMatchProof,
+  MatchingCommitmentEngine,
+  VerifyCommitmentRequest,
+  VerifyCommitmentResult,
+} from "./matchingCommitment";
+import {
   AuthSessionPayload,
   SlidingWindowLimiter,
   assertFinitePositive,
@@ -266,10 +273,54 @@ export interface UserPositionState {
   openedAtMs: number;
   accruedYieldUsd: number;
   settled: boolean;
-  closeReason?: "RESOLVED" | "EARLY_EXIT" | "LIQUIDATED";
-  outcome?: "YES" | "NO";
+  closeReason?: "RESOLVED" | "EARLY_EXIT" | "LIQUIDATED" | "INVALID_REFUND";
+  outcome?: "YES" | "NO" | "INVALID";
   payoutUsd?: number;
   pnlUsd?: number;
+}
+
+export interface CatalystPositionState {
+  id: string;
+  mode: AccountMode;
+  wallet: string;
+  marketId: string;
+  side: "YES" | "NO";
+  collateralUsd: number;
+  maxLossUsd: number;
+  maxPayoutUsd: number;
+  entryPrice: number;
+  shares: number;
+  feeUsd: number;
+  autoSettleAtIso: string;
+  zeroLiquidation: true;
+  status: "OPEN" | "WON" | "LOST" | "REFUNDED";
+  payoutUsd?: number;
+  pnlUsd?: number;
+  openedAtMs: number;
+}
+
+export interface RoundDisputeState {
+  key: string; // `${seriesId}:${roundNumber}` or catalog marketId
+  seriesId: string;
+  roundNumber: number;
+  status: "OPEN" | "PROPOSED" | "FINALIZED" | "INVALID";
+  disputeWindowHours: number;
+  proposedOutcome?: "YES" | "NO";
+  proposedAtMs?: number;
+  disputeDeadlineMs?: number;
+  invalidReason?: string;
+  resolutionSource: string;
+  resolutionTime: string;
+  invalidRefundRule: string;
+}
+
+export interface VoltzShieldResult {
+  shieldId: string;
+  perpPosition: PerpPositionState;
+  hedgePosition: UserPositionState;
+  totalMarginUsd: number;
+  protectedDownsideSummary: string;
+  account: WalletAccount;
 }
 
 export interface PerpMarketState {
@@ -421,6 +472,10 @@ export class VoltEngine {
 
   private perpMarkets: Map<PerpMarketState["marketId"], PerpMarketState> = new Map();
   private perpPositions: PerpPositionState[] = [];
+  private catalystPositions: CatalystPositionState[] = [];
+  private disputeStates: Map<string, RoundDisputeState> = new Map();
+  private claimedInvalidRefundIds: Set<string> = new Set();
+  public readonly commitments: MatchingCommitmentEngine = new MatchingCommitmentEngine();
 
   private wallets: Map<string, WalletAccount> = new Map();
   private usedTxSigs: Set<string> = new Set();
@@ -597,12 +652,17 @@ export class VoltEngine {
     for (const ord of this.restingOrders) {
       if (ord.mode === mode) lockedLimitMargins += ord.remainingLockedMarginUsd;
     }
+    let openCatalystMargins = 0;
+    for (const cp of this.catalystPositions) {
+      if (cp.status === "OPEN" && cp.mode === mode) openCatalystMargins += cp.collateralUsd;
+    }
 
     const totalActualUsd = round6(
       walletBalances +
         openPredMargins +
         openPerpMargins +
         lockedLimitMargins +
+        openCatalystMargins +
         vault.totalAssetsUsd
     );
     const expectedUsd = round6(vault.totalExternalInflowUsd);
@@ -1228,13 +1288,29 @@ export class VoltEngine {
       this.rebalanceAmmQuotesTowardFairValue(now);
     }
 
-    // 4. Periodically sync keeper oracle on-chain & benchmark telemetry
+    // 4. Periodically sync keeper oracle on-chain, seal 2h commitments, prune >15d raw orders & benchmark telemetry
     if (this.mmTickCounter % 30 === 0) {
       void this.solana.syncKeeperOracleOnChain(
         this.oracles.SOL.price,
         this.oracles.BTC.price,
         this.oracles.ETH.price
       );
+      const newlySealed = this.commitments.sealCompletedBatches(now);
+      for (const batch of newlySealed) {
+        void this.solana
+          .publishBatchCommitmentOnChain({
+            batchId: batch.batchId,
+            merkleRootHex: batch.merkleRoot,
+            matchCount: batch.matchCount,
+            totalVolumeUsd: batch.totalVolumeUsd,
+            windowStartSec: Math.floor(batch.windowStartMs / 1000),
+            windowEndSec: Math.floor(batch.windowEndMs / 1000),
+          })
+          .then((res) => {
+            if (res.txSig) this.commitments.setOnChainTxSig(batch.batchId, res.txSig);
+          });
+      }
+      this.commitments.pruneExpiredRawOrders(now);
     }
 
     if (this.mmTickCounter % 10 === 0) {
@@ -1578,6 +1654,19 @@ export class VoltEngine {
     };
     this.recentFills.unshift(item);
     if (this.recentFills.length > 60) this.recentFills.pop();
+    this.commitments.recordMatch({
+      matchId: item.id,
+      seriesId: item.seriesId,
+      roundNumber: item.roundNumber,
+      wallet: item.wallet,
+      side: item.side,
+      orderType: item.orderType,
+      contractsE6: Math.round(item.contracts * 1_000_000),
+      execPriceE6: Math.round(item.execPrice * 1_000_000),
+      notionalE6: Math.round(item.notionalUsd * 1_000_000),
+      feeE6: Math.round(item.feeUsd * 1_000_000),
+      tsMs: item.ts,
+    });
     return item;
   }
 
@@ -2307,6 +2396,437 @@ export class VoltEngine {
     this.assertOracleHealthy(pp.symbol);
     const res = this.settlePerpClose(pp, "MANUAL");
     return { perpPosition: pp, ...res };
+  }
+
+  // ==================== V2 ENGINE PRIMITIVES (COMMITMENTS, CATALYST, SHIELD, DISPUTE/REFUND) ====================
+
+  public getCommitmentBatches(limit = 25): BatchCommitmentSummary[] {
+    return this.commitments.getBatchesSummary(limit);
+  }
+
+  public verifyMatchCommitment(req: VerifyCommitmentRequest): VerifyCommitmentResult {
+    return this.commitments.verifyCommitment(req);
+  }
+
+  public getMatchProof(batchId: number, matchId: string): CompactMatchProof | null {
+    return this.commitments.getCompactProof(batchId, matchId);
+  }
+
+  public sealCommitmentBatch(batchId: number, nowMs = Date.now()): BatchCommitmentSummary | null {
+    return this.commitments.sealBatch(batchId, nowMs);
+  }
+
+  public pruneExpiredCommitmentOrders(nowMs = Date.now()) {
+    return this.commitments.pruneExpiredRawOrders(nowMs);
+  }
+
+  /**
+   * Opens a Fixed Max-Loss / Zero-Liquidation Catalyst Position.
+   * Gap-protected: zero leverage, zero mid-window liquidation, max loss strictly == posted collateral.
+   */
+  public openCatalystPosition(params: {
+    wallet: string;
+    marketId: string;
+    side: "YES" | "NO";
+    collateralUsd: number;
+    entryPrice?: number;
+    autoSettleAtIso?: string;
+    auth?: AuthSessionPayload;
+  }): { position: CatalystPositionState; account: WalletAccount } {
+    this.assertNotPaused();
+    const marketId = String(params.marketId || "").trim().slice(0, 64);
+    if (!marketId) throw new HttpStatusError(400, "Invalid catalyst marketId");
+    const side: "YES" | "NO" = params.side === "NO" ? "NO" : "YES";
+
+    const collateralUsd = round6(assertFinitePositive(params.collateralUsd, "collateralUsd", 1, 50_000));
+    const entryPrice = round6(
+      assertFinitePositive(params.entryPrice ?? 0.5, "entryPrice", 0.05, 0.95)
+    );
+
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet);
+    const now = Date.now();
+    if (!this.tradeLimiter.check(acc.wallet, now)) {
+      throw new HttpStatusError(429, "Trade rate limit exceeded (max 20 orders/min)");
+    }
+
+    const mode = acc.activeMode;
+    const vault = this.getVault(mode);
+    // Floor shares to micro-units so vault liability is never over-committed
+    const shares = Math.floor((collateralUsd / entryPrice) * 1_000_000) / 1_000_000;
+    const maxPayoutUsd = round6(shares);
+    const maxVaultLiability = round6(Math.max(0, maxPayoutUsd - collateralUsd));
+    if (maxVaultLiability > vault.totalAssetsUsd * 0.05) {
+      throw new HttpStatusError(
+        400,
+        `Catalyst payout liability ($${maxVaultLiability.toFixed(2)}) exceeds 5% LP vault risk cap`
+      );
+    }
+
+    const feeUsd = round6(collateralUsd * 0.005); // 50 bps bounded protocol fee
+    const totalUpfront = round6(collateralUsd + feeUsd);
+
+    if (params.auth) this.enforceSessionGuard(acc, params.auth, totalUpfront);
+    this.debitAccount(acc, mode, totalUpfront);
+
+    vault.totalAssetsUsd = round6(vault.totalAssetsUsd + feeUsd);
+    vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + feeUsd);
+    acc.totalVolumeUsd = round6(acc.totalVolumeUsd + collateralUsd);
+    this.awardFeePoints(acc, mode, feeUsd);
+
+    const autoSettleAtIso =
+      params.autoSettleAtIso && !Number.isNaN(Date.parse(params.autoSettleAtIso))
+        ? new Date(params.autoSettleAtIso).toISOString()
+        : new Date(now + 24 * 3600_000).toISOString();
+
+    const pos: CatalystPositionState = {
+      id: crypto.randomUUID(),
+      mode,
+      wallet: acc.wallet,
+      marketId,
+      side,
+      collateralUsd,
+      maxLossUsd: collateralUsd,
+      maxPayoutUsd,
+      entryPrice,
+      shares,
+      feeUsd,
+      autoSettleAtIso,
+      zeroLiquidation: true,
+      status: "OPEN",
+      openedAtMs: now,
+    };
+    this.catalystPositions.unshift(pos);
+
+    this.commitments.recordMatch({
+      matchId: pos.id,
+      seriesId: marketId,
+      roundNumber: 1,
+      wallet: acc.wallet,
+      side,
+      orderType: "CATALYST_MAX_LOSS",
+      contractsE6: Math.round(shares * 1_000_000),
+      execPriceE6: Math.round(entryPrice * 1_000_000),
+      notionalE6: Math.round(collateralUsd * 1_000_000),
+      feeE6: Math.round(feeUsd * 1_000_000),
+      tsMs: now,
+    });
+
+    this.markDirty();
+    return { position: pos, account: acc };
+  }
+
+  /**
+   * Settles a Fixed Max-Loss Catalyst position (`YES`, `NO`, or `INVALID` 100% collateral refund).
+   * Single-settlement guard; exact vault conservation (`vault += collateral - payout`).
+   */
+  public settleCatalystPosition(params: {
+    positionId: string;
+    outcome: "YES" | "NO" | "INVALID";
+  }): { position: CatalystPositionState; payoutUsd: number; account: WalletAccount } {
+    const pos = this.catalystPositions.find((p) => p.id === params.positionId);
+    if (!pos) throw new HttpStatusError(404, "Catalyst position not found");
+    if (pos.status !== "OPEN") {
+      throw new HttpStatusError(409, "Catalyst position already settled");
+    }
+
+    const vault = this.getVault(pos.mode);
+    const acc = this.getOrCreateAuthenticatedWallet(pos.wallet);
+
+    let payoutUsd = 0;
+    if (params.outcome === "INVALID") {
+      payoutUsd = pos.collateralUsd;
+      pos.status = "REFUNDED";
+    } else {
+      const won = pos.side === params.outcome;
+      if (won) {
+        const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - 1000 + pos.collateralUsd);
+        payoutUsd = round6(Math.min(maxSolvencyPayout, pos.maxPayoutUsd));
+        pos.status = "WON";
+      } else {
+        payoutUsd = 0;
+        pos.status = "LOST";
+      }
+    }
+
+    pos.payoutUsd = payoutUsd;
+    pos.pnlUsd = round6(payoutUsd - pos.collateralUsd);
+
+    // Exact conservation: vault += (collateral - payout)
+    vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (pos.collateralUsd - payoutUsd));
+    if (payoutUsd > 0) {
+      this.creditAccount(acc, pos.mode, payoutUsd);
+    }
+
+    this.markDirty();
+    return { position: pos, payoutUsd, account: acc };
+  }
+
+  public getCatalystPositions(wallet?: string): CatalystPositionState[] {
+    if (!wallet) return this.catalystPositions.slice(0, 50);
+    return this.catalystPositions.filter((p) => p.wallet === wallet).slice(0, 50);
+  }
+
+  /**
+   * 1-Click Perp Hedge ("Voltz Shield"):
+   * Atomically pairs a Perpetual Futures position with an opposite-direction short-window
+   * 1x Prediction Market shield (`LONG` perp -> `NO` shield, `SHORT` perp -> `YES` shield).
+   * Rolls back the perp leg cleanly if the shield leg fails so no partial unhedged state can exist.
+   */
+  public openPerpWithShield(params: {
+    wallet: string;
+    perpMarketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
+    perpSide: "LONG" | "SHORT";
+    perpMarginUsd: number;
+    perpLeverage: number;
+    shieldSeriesId: string;
+    shieldMarginUsd: number;
+    tpPrice?: number | null;
+    slPrice?: number | null;
+    auth?: AuthSessionPayload;
+  }): VoltzShieldResult {
+    this.assertNotPaused();
+    const perpMargin = round6(assertFinitePositive(params.perpMarginUsd, "perpMarginUsd", 5, 50_000));
+    const shieldMargin = round6(assertFinitePositive(params.shieldMarginUsd, "shieldMarginUsd", 1, 25_000));
+
+    const round = this.rounds.get(params.shieldSeriesId);
+    if (!round) throw new HttpStatusError(404, "Shield prediction market series not found");
+    const pm = this.perpMarkets.get(params.perpMarketId);
+    if (!pm) throw new HttpStatusError(404, "Perp market not found");
+
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet);
+    const mode = acc.activeMode;
+    const avail = mode === "DEMO" ? acc.demoBalanceUsd : acc.liveBalanceUsd;
+    const estPerpFee = round6(perpMargin * params.perpLeverage * (pm.takerFeeBps / 10_000));
+    if (avail + 1e-6 < perpMargin + shieldMargin + estPerpFee) {
+      throw new HttpStatusError(
+        400,
+        `Insufficient balance for Voltz Shield ($${avail.toFixed(2)} available, ~$${(
+          perpMargin +
+          shieldMargin +
+          estPerpFee
+        ).toFixed(2)} required)`
+      );
+    }
+
+    // 1. Open Perp leg
+    const perpRes = this.openPerpPosition({
+      wallet: params.wallet,
+      marketId: params.perpMarketId,
+      side: params.perpSide,
+      marginUsd: perpMargin,
+      leverage: params.perpLeverage,
+      tpPrice: params.tpPrice ?? null,
+      slPrice: params.slPrice ?? null,
+      auth: params.auth,
+    });
+
+    // 2. Open opposite 1x Prediction Shield leg; rollback Perp atomically on any failure
+    const shieldSide: "YES" | "NO" = params.perpSide === "LONG" ? "NO" : "YES";
+    try {
+      const hedgeRes = this.executeTrade({
+        wallet: params.wallet,
+        seriesId: params.shieldSeriesId,
+        side: shieldSide,
+        marginUsd: shieldMargin,
+        leverage: 1,
+        orderType: "MARKET",
+        autoRoll: false,
+        auth: params.auth,
+      });
+      if (!hedgeRes.position) {
+        throw new HttpStatusError(400, "Shield hedge leg did not fill immediately");
+      }
+
+      const shieldId = `shield-${crypto.randomUUID().slice(0, 12)}`;
+      const totalMarginUsd = round6(perpRes.perpPosition.marginUsd + hedgeRes.position.marginUsd);
+      const maxShieldPayout = round6(hedgeRes.position.shares);
+      const protectedDownsideSummary = `${params.perpSide} ${params.perpMarketId} (${params.perpLeverage}x) shielded by ${shieldSide} on ${params.shieldSeriesId} (up to $${maxShieldPayout.toFixed(
+        2
+      )} downside offset)`;
+
+      return {
+        shieldId,
+        perpPosition: perpRes.perpPosition,
+        hedgePosition: hedgeRes.position,
+        totalMarginUsd,
+        protectedDownsideSummary,
+        account: hedgeRes.account,
+      };
+    } catch (err) {
+      // Atomic rollback of perp leg so vault + balance conservation holds identically
+      const pp = perpRes.perpPosition;
+      const idx = this.perpPositions.findIndex((p) => p.id === pp.id);
+      if (idx >= 0) this.perpPositions.splice(idx, 1);
+
+      const vault = this.getVault(pp.mode);
+      vault.totalAssetsUsd = round6(Math.max(0, vault.totalAssetsUsd - pp.feesPaidUsd));
+      vault.cumulativeLpFeesUsd = round6(Math.max(0, vault.cumulativeLpFeesUsd - pp.feesPaidUsd));
+
+      if (pp.side === "LONG") {
+        pm.openInterestLongUsd = round6(Math.max(0, pm.openInterestLongUsd - pp.notionalUsd));
+      } else {
+        pm.openInterestShortUsd = round6(Math.max(0, pm.openInterestShortUsd - pp.notionalUsd));
+      }
+      pm.volume24hUsd = round6(Math.max(0, pm.volume24hUsd - pp.notionalUsd));
+      acc.totalVolumeUsd = round6(Math.max(0, acc.totalVolumeUsd - pp.notionalUsd));
+      this.creditAccount(acc, pp.mode, round6(pp.marginUsd + pp.feesPaidUsd));
+      this.markDirty();
+      throw err;
+    }
+  }
+
+  /**
+   * Proposes resolution for a round with an explicit dispute window.
+   */
+  public proposeRoundResolution(params: {
+    seriesId: string;
+    roundNumber: number;
+    proposedOutcome: "YES" | "NO";
+    disputeWindowHours?: number;
+  }): RoundDisputeState {
+    const disputeWindowHours = Math.max(1, Math.min(168, Number(params.disputeWindowHours ?? 24)));
+    const key = `${params.seriesId}:${params.roundNumber}`;
+    const now = Date.now();
+    const state: RoundDisputeState = {
+      key,
+      seriesId: params.seriesId,
+      roundNumber: params.roundNumber,
+      status: "PROPOSED",
+      disputeWindowHours,
+      proposedOutcome: params.proposedOutcome,
+      proposedAtMs: now,
+      disputeDeadlineMs: now + disputeWindowHours * 3600_000,
+      resolutionSource: "Pyth Network 5-tick TWAP (Keeper-Attested)",
+      resolutionTime: new Date(now).toISOString(),
+      invalidRefundRule: "100% net posted collateral refunded if oracle unavailable, event postponed >30d, or outcome ambiguous.",
+    };
+    this.disputeStates.set(key, state);
+    this.markDirty();
+    return state;
+  }
+
+  /**
+   * Marks a market round as INVALID so holders can claim a 100% net collateral refund.
+   */
+  public markRoundInvalid(params: {
+    seriesId: string;
+    roundNumber: number;
+    reason: string;
+  }): RoundDisputeState {
+    const key = `${params.seriesId}:${params.roundNumber}`;
+    const existing = this.disputeStates.get(key);
+    const now = Date.now();
+    const state: RoundDisputeState = {
+      key,
+      seriesId: params.seriesId,
+      roundNumber: params.roundNumber,
+      status: "INVALID",
+      disputeWindowHours: existing?.disputeWindowHours ?? 24,
+      proposedAtMs: existing?.proposedAtMs ?? now,
+      disputeDeadlineMs: existing?.disputeDeadlineMs ?? now,
+      invalidReason: String(params.reason || "Oracle unavailable / ambiguous outcome").slice(0, 160),
+      resolutionSource: existing?.resolutionSource ?? "Pyth Network 5-tick TWAP (Keeper-Attested)",
+      resolutionTime: existing?.resolutionTime ?? new Date(now).toISOString(),
+      invalidRefundRule: "100% net posted collateral refunded if oracle unavailable, event postponed >30d, or outcome ambiguous.",
+    };
+    this.disputeStates.set(key, state);
+    this.markDirty();
+    return state;
+  }
+
+  /**
+   * Claims a 100% net collateral refund for a position in a round marked INVALID.
+   * Enforces strict double-claim prevention (`pos.settled` + `claimedInvalidRefundIds`).
+   */
+  public claimInvalidRefund(params: {
+    wallet: string;
+    positionId: string;
+    auth?: AuthSessionPayload;
+  }): { position: UserPositionState; refundedUsd: number; account: WalletAccount } {
+    this.assertNotPaused();
+    const pos = this.positions.find((p) => p.id === params.positionId && p.wallet === params.wallet);
+    if (!pos) throw new HttpStatusError(404, "Prediction position not found");
+
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet);
+    if (params.auth) this.enforceSessionGuard(acc, params.auth, 0);
+
+    if (pos.settled || this.claimedInvalidRefundIds.has(pos.id)) {
+      throw new HttpStatusError(409, "Invalid market refund already claimed for this position");
+    }
+
+    const key = `${pos.seriesId}:${pos.roundNumber}`;
+    const dispute = this.disputeStates.get(key);
+    if (!dispute || dispute.status !== "INVALID") {
+      throw new HttpStatusError(400, "Market round is not marked INVALID for refund");
+    }
+
+    const refundedUsd = round6(pos.marginUsd);
+    pos.settled = true;
+    pos.closeReason = "INVALID_REFUND";
+    pos.outcome = "INVALID";
+    pos.payoutUsd = refundedUsd;
+    pos.pnlUsd = 0;
+    this.claimedInvalidRefundIds.add(pos.id);
+
+    // Exact conservation: locked open margin moves 1:1 back to user wallet, zero vault drain
+    this.creditAccount(acc, pos.mode, refundedUsd);
+
+    const activeRound = this.rounds.get(pos.seriesId);
+    if (activeRound && activeRound.roundNumber === pos.roundNumber) {
+      activeRound.openInterestContracts = round6(
+        Math.max(0, activeRound.openInterestContracts - pos.shares)
+      );
+    }
+
+    this.markDirty();
+    return { position: pos, refundedUsd, account: acc };
+  }
+
+  public getDisputeInfo(marketId: string): {
+    marketId: string;
+    resolutionSource: string;
+    resolutionTime: string;
+    disputeWindowHours: number;
+    invalidRefundRule: string;
+    status: "OPEN" | "PROPOSED" | "FINALIZED" | "INVALID";
+  } {
+    const clean = String(marketId || "").trim();
+    const direct = this.disputeStates.get(clean);
+    if (direct) {
+      return {
+        marketId: clean,
+        resolutionSource: direct.resolutionSource,
+        resolutionTime: direct.resolutionTime,
+        disputeWindowHours: direct.disputeWindowHours,
+        invalidRefundRule: direct.invalidRefundRule,
+        status: direct.status,
+      };
+    }
+
+    const activeRound = this.rounds.get(clean);
+    if (activeRound) {
+      const roundKey = `${activeRound.seriesId}:${activeRound.roundNumber}`;
+      const roundDispute = this.disputeStates.get(roundKey);
+      return {
+        marketId: clean,
+        resolutionSource: `Pyth Network ${activeRound.config.symbol}/USD 5-tick TWAP`,
+        resolutionTime: new Date(activeRound.expiryMs).toISOString(),
+        disputeWindowHours: roundDispute?.disputeWindowHours ?? 24,
+        invalidRefundRule:
+          "100% net collateral refund if oracle feed is stale >60s, source unavailable, or outcome ambiguous.",
+        status: roundDispute?.status ?? "OPEN",
+      };
+    }
+
+    return {
+      marketId: clean,
+      resolutionSource: "Pyth Network / Official Primary Settlement Source",
+      resolutionTime: new Date(Date.now() + 24 * 3600_000).toISOString(),
+      disputeWindowHours: 24,
+      invalidRefundRule:
+        "100% net collateral refund if official source is unavailable, event postponed >30 days, or outcome ambiguous.",
+      status: "OPEN",
+    };
   }
 
   public authorizeSession(params: {

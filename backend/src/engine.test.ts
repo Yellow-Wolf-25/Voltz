@@ -5,6 +5,7 @@ import path from "node:path";
 import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { VoltEngine, HttpStatusError } from "./engine";
+import { FIFTEEN_DAYS_MS, MatchingCommitmentEngine, TWO_HOURS_MS } from "./matchingCommitment";
 import { createVoltzApp } from "./index";
 import { AssetSymbol, OracleTick } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
@@ -564,7 +565,271 @@ async function runAcceptanceSuite() {
     console.log("[PASS] Test 9: Dual-Mode isolation verified (2.5 SOL Demo $2,500 strictly isolated from Real Devnet)");
   }
 
-  console.log("\n=== ALL 9 ACCEPTANCE & SECURITY TESTS PASSED! ===");
+  // ---------------------------------------------------------------------------
+  // Test 10: 2h Match Merkle Commitment + 15-day Raw Order Pruning Verifiability
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_MERKLE_${trader.slice(0, 6)}`,
+    });
+    const auth = { wallet: trader, kind: "owner" as const, iat: Date.now(), exp: Date.now() + 60_000 };
+
+    const fillIds: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = engine.executeTrade({
+        wallet: trader,
+        seriesId: "BTC-15M",
+        side: i % 2 === 0 ? "YES" : "NO",
+        marginUsd: 10,
+        leverage: 1,
+        orderType: "MARKET",
+        autoRoll: false,
+        auth,
+      });
+      assert.ok(r.fill);
+      fillIds.push(r.fill.id);
+    }
+
+    const batchesBefore = engine.getCommitmentBatches();
+    assert.ok(batchesBefore.length >= 1, "Must have at least 1 active 2h batch");
+    const batchId = batchesBefore[0].batchId;
+    const targetMatchId = fillIds[2];
+
+    // Seal the 2-hour batch
+    const sealed = engine.sealCommitmentBatch(batchId, batchesBefore[0].windowEndMs + 1000);
+    assert.ok(sealed && sealed.merkleRoot.length === 64 && sealed.matchCount === 5);
+
+    // Export compact receipt BEFORE pruning
+    const receipt = engine.getMatchProof(batchId, targetMatchId);
+    assert.ok(receipt && receipt.leafHash.length === 64);
+
+    // Verify before pruning
+    const vBefore = engine.verifyMatchCommitment({ batchId, matchId: targetMatchId });
+    assert.equal(vBefore.verified, true);
+    assert.equal(vBefore.rawOrdersPruned, false);
+
+    // Simulate > 15 days passing and prune raw order payloads
+    const after15d = sealed.windowEndMs + FIFTEEN_DAYS_MS + 60_000;
+    const pruned = engine.pruneExpiredCommitmentOrders(after15d);
+    assert.ok(pruned.prunedBatchIds.includes(batchId));
+    assert.equal(pruned.prunedRawRecords, 5);
+    assert.equal(engine.commitments.getRawMatchCount(batchId), 0, "Raw order payloads must be deleted");
+
+    // Verify AFTER raw order deletion using BOTH matchId lookup AND self-custodied receipt!
+    const vAfterById = engine.verifyMatchCommitment({ batchId, matchId: targetMatchId });
+    assert.equal(vAfterById.verified, true, "Match must remain verifiable by matchId after 15d pruning");
+    assert.equal(vAfterById.rawOrdersPruned, true);
+
+    const vAfterByReceipt = engine.verifyMatchCommitment({
+      batchId,
+      leafHash: receipt.leafHash,
+      proof: receipt.proof,
+    });
+    assert.equal(vAfterByReceipt.verified, true, "Match must remain verifiable by receipt after 15d pruning");
+
+    // Tampered leaf hash & oversized proof depth (>32) must fail
+    const vTampered = engine.verifyMatchCommitment({
+      batchId,
+      leafHash: "f".repeat(64),
+      proof: receipt.proof,
+    });
+    assert.equal(vTampered.verified, false, "Tampered leaf hash must fail verification");
+
+    const vOversized = engine.verifyMatchCommitment({
+      batchId,
+      leafHash: receipt.leafHash,
+      proof: Array.from({ length: 33 }, () => ({ hash: "a".repeat(64), position: "left" as const })),
+    });
+    assert.equal(vOversized.verified, false, "Oversized proof (>32) must fail verification");
+    assert.equal(MatchingCommitmentEngine.batchIdForTimestamp(TWO_HOURS_MS * 10), 10);
+    console.log("[PASS] Test 10: 2h Merkle commitment sealed, 15d raw orders pruned, past matches remain verifiable");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 11: Fixed Max-Loss / Zero-Liquidation Catalyst Positions
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_CAT_${trader.slice(0, 6)}`,
+    });
+    const auth = { wallet: trader, kind: "owner" as const, iat: Date.now(), exp: Date.now() + 60_000 };
+
+    // 1. Open and settle WIN
+    const cWin = engine.openCatalystPosition({
+      wallet: trader,
+      marketId: "CAT-NVDA-Q4-BEAT",
+      side: "YES",
+      collateralUsd: 100,
+      entryPrice: 0.4,
+      auth,
+    });
+    assert.equal(cWin.position.zeroLiquidation, true);
+    assert.equal(cWin.position.maxLossUsd, 100);
+    assert.equal(cWin.position.maxPayoutUsd, 250);
+    const settledWin = engine.settleCatalystPosition({ positionId: cWin.position.id, outcome: "YES" });
+    assert.equal(settledWin.payoutUsd, 250);
+    assert.equal(settledWin.position.status, "WON");
+
+    // Double-settlement must throw 409
+    assert.throws(
+      () => engine.settleCatalystPosition({ positionId: cWin.position.id, outcome: "YES" }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 409
+    );
+
+    // 2. Open and settle LOSS (strictly capped at posted collateral, zero bad debt)
+    const cLoss = engine.openCatalystPosition({
+      wallet: trader,
+      marketId: "CAT-TSLA-DELIV",
+      side: "YES",
+      collateralUsd: 80,
+      entryPrice: 0.5,
+      auth,
+    });
+    const settledLoss = engine.settleCatalystPosition({ positionId: cLoss.position.id, outcome: "NO" });
+    assert.equal(settledLoss.payoutUsd, 0);
+    assert.equal(settledLoss.position.pnlUsd, -80);
+
+    // 3. Open and settle INVALID (100% net collateral refund)
+    const cInv = engine.openCatalystPosition({
+      wallet: trader,
+      marketId: "CAT-IPO-STRIPE",
+      side: "NO",
+      collateralUsd: 60,
+      entryPrice: 0.5,
+      auth,
+    });
+    const settledInv = engine.settleCatalystPosition({ positionId: cInv.position.id, outcome: "INVALID" });
+    assert.equal(settledInv.payoutUsd, 60);
+    assert.equal(settledInv.position.status, "REFUNDED");
+
+    const inv = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.ok(inv.ok && inv.driftUsd <= 1.0, `Catalyst accounting invariant drift=${inv.driftUsd}`);
+    console.log("[PASS] Test 11: Catalyst max-loss win/loss/invalid-refund & vault conservation verified");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 12: 1-Click Voltz Shield (Atomic Perp + Opposite Prediction Shield)
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_SHIELD_${trader.slice(0, 6)}`,
+    });
+    const auth = { wallet: trader, kind: "owner" as const, iat: Date.now(), exp: Date.now() + 60_000 };
+
+    const shield = engine.openPerpWithShield({
+      wallet: trader,
+      perpMarketId: "BTC-PERP",
+      perpSide: "LONG",
+      perpMarginUsd: 100,
+      perpLeverage: 5,
+      shieldSeriesId: "BTC-15M",
+      shieldMarginUsd: 25,
+      auth,
+    });
+    assert.equal(shield.perpPosition.side, "LONG");
+    assert.equal(shield.hedgePosition.side, "NO", "LONG perp must pair with opposite NO shield");
+    assert.equal(shield.hedgePosition.leverage, 1);
+
+    // Verify atomic rollback when shield leg fails (insufficient balance for both legs)
+    const balBeforeFail = engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd;
+    const openPerpsBefore = engine.getFullState(trader).user!.perpPositions.length;
+    assert.throws(() =>
+      engine.openPerpWithShield({
+        wallet: trader,
+        perpMarketId: "SOL-PERP",
+        perpSide: "SHORT",
+        perpMarginUsd: 500,
+        perpLeverage: 5,
+        shieldSeriesId: "SOL-15M",
+        shieldMarginUsd: 500, // exceeds remaining balance
+        auth,
+      })
+    );
+    assert.equal(engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd, balBeforeFail);
+    assert.equal(engine.getFullState(trader).user!.perpPositions.length, openPerpsBefore);
+
+    const inv = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.ok(inv.ok && inv.driftUsd <= 1.0, `Shield accounting invariant drift=${inv.driftUsd}`);
+    console.log("[PASS] Test 12: 1-Click Voltz Shield atomic pairing, rollback, and conservation verified");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Test 13: Dispute Window + Invalid-Market 100% Refund + Double-Claim Guard
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const trader = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: trader,
+      txSig: `VALID_DEPOSIT_10_SOL_DISP_${trader.slice(0, 6)}`,
+    });
+    const auth = { wallet: trader, kind: "owner" as const, iat: Date.now(), exp: Date.now() + 60_000 };
+
+    const trade = engine.executeTrade({
+      wallet: trader,
+      seriesId: "ETH-1H",
+      side: "YES",
+      marginUsd: 50,
+      leverage: 2,
+      orderType: "MARKET",
+      autoRoll: false,
+      auth,
+    });
+    assert.ok(trade.position);
+    const pos = trade.position;
+
+    const proposed = engine.proposeRoundResolution({
+      seriesId: pos.seriesId,
+      roundNumber: pos.roundNumber,
+      proposedOutcome: "NO",
+      disputeWindowHours: 24,
+    });
+    assert.equal(proposed.status, "PROPOSED");
+    assert.equal(proposed.disputeWindowHours, 24);
+
+    // Refund before marked INVALID must fail
+    assert.throws(
+      () => engine.claimInvalidRefund({ wallet: trader, positionId: pos.id, auth }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    // Mark INVALID during dispute window
+    const invState = engine.markRoundInvalid({
+      seriesId: pos.seriesId,
+      roundNumber: pos.roundNumber,
+      reason: "Primary oracle feed unavailable",
+    });
+    assert.equal(invState.status, "INVALID");
+
+    const balBeforeRefund = engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd;
+    const refund = engine.claimInvalidRefund({ wallet: trader, positionId: pos.id, auth });
+    assert.equal(refund.refundedUsd, pos.marginUsd, "Must refund 100% of net posted collateral");
+    assert.equal(
+      engine.getOrCreateAuthenticatedWallet(trader).liveBalanceUsd,
+      Math.round((balBeforeRefund + pos.marginUsd) * 1e6) / 1e6
+    );
+
+    // Double-claim MUST be blocked (409)
+    assert.throws(
+      () => engine.claimInvalidRefund({ wallet: trader, positionId: pos.id, auth }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 409
+    );
+
+    const inv = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.ok(inv.ok && inv.driftUsd <= 1.0, `Invalid-refund accounting invariant drift=${inv.driftUsd}`);
+    console.log("[PASS] Test 13: Dispute window, 100% invalid-market refund, and double-claim guard verified");
+  }
+
+  console.log("\n=== ALL 13 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {
