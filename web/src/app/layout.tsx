@@ -17,9 +17,14 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body className="min-h-screen antialiased">
+        <a href="#main-content" className="skip-to-content">
+          Skip to main content
+        </a>
         <SolanaProviders>
           <Navbar />
-          {children}
+          <main id="main-content" className="min-w-0">
+            {children}
+          </main>
         </SolanaProviders>
       </body>
     </html>

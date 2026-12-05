@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   VOLT MARKETS — Predict.fun Minimalist Design System
+   VOLTZ — Minimalist High-Contrast Design System
    Palette: Electric Volt Neon Yellow (#E8FF00) + Pure Black / Crisp White
    Supports seamless Dark Mode (default) and Light Mode via [data-theme]
    ========================================================================= */
@@ -58,15 +58,45 @@
   --no-soft: rgba(220, 38, 38, 0.1);
 }
 
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
   transition: background-color 160ms ease, color 160ms ease;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
-/* Predict.fun style crisp reusable utility classes */
+/* Accessible keyboard focus ring across dark & light modes */
+:where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--volt-text-accent);
+  outline-offset: 2px;
+}
+
+/* Skip to main content link for keyboard & screen-reader users */
+.skip-to-content {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background-color: var(--volt);
+  color: var(--volt-ink);
+  font-weight: 800;
+  font-size: 13px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  transition: top 140ms ease;
+}
+.skip-to-content:focus {
+  top: 16px;
+}
+
+/* Voltz crisp reusable utility classes */
 .volt-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -77,10 +107,11 @@ body {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 16px;
-  transition: border-color 150ms ease, transform 150ms ease;
+  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 .volt-card-hover:hover {
   border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .volt-btn {
@@ -88,18 +119,63 @@ body {
   color: var(--volt-ink);
   font-weight: 700;
   border-radius: 12px;
-  transition: background-color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
+  cursor: pointer;
 }
-.volt-btn:hover {
+.volt-btn:hover:not(:disabled) {
   background-color: var(--volt-hover);
 }
-.volt-btn:active {
+.volt-btn:active:not(:disabled) {
   transform: scale(0.99);
+}
+.volt-btn:disabled {
+  cursor: not-allowed;
+}
+
+.volt-input {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.volt-input:focus {
+  border-color: var(--volt-border);
+  outline: none;
 }
 
 .volt-surface-elevated {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-color);
+}
+
+@keyframes volt-shimmer {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.volt-skeleton {
+  background-color: var(--bg-muted);
+  border-radius: 12px;
+  animation: volt-shimmer 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .volt-skeleton {
+    animation: none;
+  }
+  .volt-card-hover:hover {
+    transform: none;
+  }
 }
 
 ::-webkit-scrollbar {
