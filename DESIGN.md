@@ -33,6 +33,9 @@ Editorial institutional trading desk aesthetic: **deep obsidian canvas + archite
 | `--cta-fg` | `#0A0A0B` | Primary CTA button ink |
 | `--cta-hover` | `#FFFFFF` | Primary CTA hover fill |
 | `--brand-dot` | `#E8FF00` | `VOLTZ.` circular logo dot & live pulse accent |
+| `--volt` | `#E8FF00` | Tasteful neon volt yellow accent (~10% of surface: primary nav/hero CTAs, active underlines, selected leverage, Voltz Boost/Shield badges — always paired with `#0A0A0B` ink) |
+| `--volt-soft` | `rgba(232, 255, 0, 0.10)` | Subtle neon volt tint for `Badge variant="volt"` & ambient hero rim-glow |
+| `--volt-border` | `rgba(232, 255, 0, 0.28)` | Crisp neon volt hairline border for `volt` badges & active focus accents |
 | `--accent-sage` | `#9CAF88` | Atmospheric editorial tint, secondary highlights |
 | `--accent-sand` | `#DDD5C0` | Warm editorial rim-light / subtle gradient stop |
 | `--yes-color` | `#34D399` | YES / Long / Positive PnL / Verified |

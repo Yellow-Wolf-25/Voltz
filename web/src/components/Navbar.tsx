@@ -157,7 +157,7 @@ export function Navbar() {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--text-primary)]"
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--volt-text-accent)]"
                     />
                   )}
                 </Link>
@@ -290,7 +290,7 @@ export function Navbar() {
                 </button>
               </div>
             ) : (
-              <Button variant="primary" size="md" onClick={handleSignInClick}>
+              <Button variant="volt" size="md" onClick={handleSignInClick}>
                 <span className="sm:hidden">Connect</span>
                 <span className="hidden sm:inline-flex items-center gap-1.5">
                   Connect Wallet <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />

@@ -65,7 +65,7 @@ export function Tabs<T extends string = string>({
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--text-primary)]"
+                  className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--volt-text-accent)]"
                 />
               )}
             </button>

@@ -85,7 +85,12 @@ function MarketTerminalChart({
   }, [pts, chartType, market.strikePrice, liveSpot]);
 
   const aboveStrike = liveSpot >= market.strikePrice;
-  const strokeColor = aboveStrike ? "var(--yes-color)" : "var(--no-color)";
+  const strokeColor =
+    chartType === "ODDS"
+      ? "var(--volt-text-accent)"
+      : aboveStrike
+      ? "var(--yes-color)"
+      : "var(--no-color)";
   const hovered = hoverIdx !== null && coords[hoverIdx] ? coords[hoverIdx] : null;
   const displayPrice = hovered
     ? chartType === "ODDS"
@@ -615,7 +620,7 @@ function MarketsContent() {
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="ivory">{selectedMarket.seriesId}</Badge>
-                  <Badge variant="default">Up to {selectedMarket.config.maxLeverage}x Boost</Badge>
+                  <Badge variant="volt">Up to {selectedMarket.config.maxLeverage}x Boost</Badge>
                 </div>
                 <h2 className="text-lg sm:text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
                   {selectedMarket.config.title}
@@ -939,7 +944,7 @@ function MarketsContent() {
                 {[1, 2, 5, 10].map((lev) => (
                   <Button
                     key={lev}
-                    variant={leverage === lev ? "primary" : "secondary"}
+                    variant={leverage === lev ? "volt" : "secondary"}
                     size="sm"
                     aria-pressed={leverage === lev}
                     onClick={() => setLeverage(lev)}

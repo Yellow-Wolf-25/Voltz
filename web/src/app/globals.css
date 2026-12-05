@@ -43,13 +43,13 @@
   --receipt-bg: #f5f3ec;
   --receipt-fg: #0a0a0b;
 
-  /* Backward-compatible semantic aliases mapped to editorial tokens */
-  --volt: #f5f3ec;
-  --volt-hover: #ffffff;
+  /* Signature Neon Volt Yellow Accents (tasteful 10% accent over 90% obsidian-ivory) */
+  --volt: #e8ff00;
+  --volt-hover: #f2ff4d;
   --volt-ink: #0a0a0b;
-  --volt-soft: rgba(156, 175, 136, 0.12);
-  --volt-border: rgba(245, 243, 236, 0.28);
-  --volt-text-accent: #f5f3ec;
+  --volt-soft: rgba(232, 255, 0, 0.1);
+  --volt-border: rgba(232, 255, 0, 0.28);
+  --volt-text-accent: #e8ff00;
 }
 
 [data-theme="light"] {
@@ -87,12 +87,12 @@
   --receipt-bg: #0a0a0b;
   --receipt-fg: #f5f3ec;
 
-  /* Backward-compatible semantic aliases */
-  --volt: #0a0a0b;
-  --volt-hover: #1c1c20;
-  --volt-ink: #f5f3ec;
-  --volt-soft: rgba(92, 112, 73, 0.12);
-  --volt-border: rgba(10, 10, 11, 0.28);
+  /* Signature Neon Volt Yellow Accents (light mode keeps WCAG AAA dark ink) */
+  --volt: #e8ff00;
+  --volt-hover: #d8ef00;
+  --volt-ink: #0a0a0b;
+  --volt-soft: rgba(232, 255, 0, 0.22);
+  --volt-border: rgba(10, 10, 11, 0.22);
   --volt-text-accent: #0a0a0b;
 }
 

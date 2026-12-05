@@ -48,10 +48,10 @@ export default function HomePage() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[720px] -translate-x-1/2 rounded-full blur-3xl opacity-20"
+            className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[720px] -translate-x-1/2 rounded-full blur-3xl opacity-22"
             style={{
               background:
-                "radial-gradient(ellipse at center, var(--accent-sage) 0%, var(--accent-sand) 35%, transparent 72%)",
+                "radial-gradient(ellipse at center, rgba(232, 255, 0, 0.24) 0%, var(--accent-sage) 38%, transparent 72%)",
             }}
           />
 
@@ -102,7 +102,7 @@ export default function HomePage() {
 
                 <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
                   <Link href="/markets" className="w-full sm:w-auto">
-                    <Button variant="primary" size="lg" fullWidth>
+                    <Button variant="volt" size="lg" fullWidth>
                       Start Trading <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
                     </Button>
                   </Link>
@@ -189,7 +189,7 @@ export default function HomePage() {
                 <Link
                   href="/markets"
                   aria-label="Open Prediction Markets"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[#E8FF00]/70 hover:bg-[var(--volt-soft)] hover:text-[var(--volt-text-accent)] transition-colors"
                 >
                   <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
                 </Link>
@@ -242,7 +242,7 @@ export default function HomePage() {
                 <Link
                   href="/perps"
                   aria-label="Open Perpetual Futures and Voltz Shield"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[#E8FF00]/70 hover:bg-[var(--volt-soft)] hover:text-[var(--volt-text-accent)] transition-colors"
                 >
                   <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
                 </Link>
@@ -286,7 +286,7 @@ export default function HomePage() {
                 <Link
                   href="/docs#match-verifier"
                   aria-label="Open 2h Merkle Match Verifier"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[#E8FF00]/70 hover:bg-[var(--volt-soft)] hover:text-[var(--volt-text-accent)] transition-colors"
                 >
                   <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
                 </Link>
@@ -405,7 +405,7 @@ export default function HomePage() {
                               <Badge variant="ivory">
                                 {mkt.config.symbol} · {mkt.config.timeframe}
                               </Badge>
-                              <Badge variant="default">Up to {mkt.config.maxLeverage}x</Badge>
+                              <Badge variant="volt">Up to {mkt.config.maxLeverage}x</Badge>
                             </div>
                             <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
                               <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />

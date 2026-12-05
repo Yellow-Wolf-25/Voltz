@@ -843,7 +843,7 @@ function PerpsContent() {
                 <label htmlFor="perp-leverage-range" className="font-medium text-[var(--text-secondary)]">
                   Leverage
                 </label>
-                <Badge variant="ivory">{leverage}x</Badge>
+                <Badge variant="volt">{leverage}x</Badge>
               </div>
               <input
                 id="perp-leverage-range"
@@ -852,13 +852,13 @@ function PerpsContent() {
                 max={50}
                 value={leverage}
                 onChange={(e) => setLeverage(Number(e.target.value))}
-                className="w-full accent-[var(--text-primary)] cursor-pointer"
+                className="w-full accent-[#E8FF00] cursor-pointer"
               />
               <div className="grid grid-cols-5 gap-1.5">
                 {[2, 5, 10, 25, 50].map((lv) => (
                   <Button
                     key={lv}
-                    variant={leverage === lv ? "primary" : "secondary"}
+                    variant={leverage === lv ? "volt" : "secondary"}
                     size="sm"
                     onClick={() => setLeverage(lv)}
                   >

@@ -131,14 +131,14 @@ export function PerpShieldPanel() {
           kicker="ATOMIC CROSS-PRODUCT HEDGE"
           title={
             <span className="inline-flex items-center gap-2">
-              <Shield className="h-4 w-4 text-[var(--accent-sage)]" strokeWidth={1.6} />
+              <Shield className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
               1-Click Voltz Shield
             </span>
           }
           subtitle="Pair a leveraged perpetual with an opposite short-window prediction shield in one atomic order—with automatic leg-2 rollback if either leg fails."
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="sage" dot>
+              <Badge variant="volt" dot>
                 Rollback Protected
               </Badge>
               {selectedPerp && (

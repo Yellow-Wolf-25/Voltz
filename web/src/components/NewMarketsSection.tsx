@@ -210,7 +210,7 @@ export function NewMarketsSection() {
   const categoryBadge = (cat: CatalogMarketCategory) => {
     if (cat === "IPO") return { variant: "ivory" as const, label: "IPO" };
     if (cat === "HACKATHON") return { variant: "yes" as const, label: "HACKATHON" };
-    return { variant: "sage" as const, label: "ZERO-LIQ CATALYST" };
+    return { variant: "volt" as const, label: "ZERO-LIQ CATALYST" };
   };
 
   return (

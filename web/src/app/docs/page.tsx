@@ -96,7 +96,7 @@ export default function DocsPage() {
                     className={[
                       "flex items-center gap-2.5 pl-3.5 py-2 text-[13px] transition-colors -ml-px border-l-[1.5px]",
                       isActive
-                        ? "border-[var(--text-primary)] text-[var(--text-primary)] font-medium"
+                        ? "border-[var(--volt-text-accent)] text-[var(--text-primary)] font-medium"
                         : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]",
                     ].join(" ")}
                   >
@@ -109,7 +109,7 @@ export default function DocsPage() {
 
             <div className="pt-3 border-t border-[var(--border-hairline)]">
               <Link href="/markets" className="block">
-                <Button variant="primary" size="md" fullWidth>
+                <Button variant="volt" size="md" fullWidth>
                   Start Trading <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
                 </Button>
               </Link>

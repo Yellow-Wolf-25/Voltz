@@ -130,7 +130,7 @@ export function Footer() {
           aria-hidden="true"
           className="select-none overflow-hidden border-t border-[var(--border-hairline)] pt-6 pb-2 text-center"
         >
-          <div className="inline-flex items-baseline justify-center font-semibold leading-[0.88] tracking-[-0.055em] text-[clamp(4.25rem,17vw,14rem)] bg-gradient-to-b from-[var(--text-primary)]/30 via-[var(--accent-sage)]/18 to-transparent bg-clip-text text-transparent">
+          <div className="inline-flex items-baseline justify-center font-semibold leading-[0.88] tracking-[-0.055em] text-[clamp(4.25rem,17vw,14rem)] bg-gradient-to-b from-[#E8FF00]/32 via-[var(--text-primary)]/20 to-transparent bg-clip-text text-transparent">
             <span>VOLTZ</span>
             <span className="ml-1 inline-block h-[0.16em] w-[0.16em] rounded-full bg-[var(--brand-dot)] opacity-75" />
           </div>

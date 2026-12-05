@@ -73,6 +73,11 @@ export function SolanaProviders({ children }: { children: React.ReactNode }) {
               createOnLogin: "users-without-wallets",
             },
           },
+          externalWallets: {
+            solana: {
+              chain: "solana:devnet",
+            },
+          },
         }}
       >
         {coreTree}
