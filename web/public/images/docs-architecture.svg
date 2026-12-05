@@ -4,7 +4,7 @@
 
   <!-- Left Column: Onboarding -->
   <rect x="36" y="54" width="210" height="112" rx="16" fill="#141418" stroke="#2E2E36"/>
-  <rect x="54" y="72" width="76" height="22" rx="6" fill="#E8FF00"/>
+  <rect x="54" y="72" width="96" height="22" rx="6" fill="#E8FF00"/>
   <text x="64" y="87" fill="#09090B" font-family="Inter, sans-serif" font-size="11" font-weight="800">WEB2 + WEB3</text>
   <text x="54" y="116" fill="#FFFFFF" font-family="Inter, sans-serif" font-size="15" font-weight="700">Privy Social Login</text>
   <text x="54" y="138" fill="#9CA3AF" font-family="Inter, sans-serif" font-size="12">Gmail • Email • Passkey</text>
