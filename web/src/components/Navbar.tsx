@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import {
+  AlertCircle,
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Menu,
   Moon,
   Plus,
   ShieldCheck,
@@ -66,6 +68,7 @@ export function Navbar() {
 
   const [emailInput, setEmailInput] = useState("");
   const [gmailQuickOpen, setGmailQuickOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [demoTxSigInput, setDemoTxSigInput] = useState("");
   const [demoBusy, setDemoBusy] = useState(false);
@@ -75,6 +78,36 @@ export function Navbar() {
   const [depositTxSigInput, setDepositTxSigInput] = useState("");
   const [usdWithdrawInput, setUsdWithdrawInput] = useState("25");
   const [colBusy, setColBusy] = useState(false);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  // Global Escape key handler for open modals and mobile drawer
+  useEffect(() => {
+    if (!demoModalOpen && !collateralModalOpen && !authModalOpen && !mobileMenuOpen) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (demoModalOpen) setDemoModalOpen(false);
+        else if (collateralModalOpen) setCollateralModalOpen(false);
+        else if (authModalOpen) setAuthModalOpen(false);
+        else if (mobileMenuOpen) setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    demoModalOpen,
+    collateralModalOpen,
+    authModalOpen,
+    mobileMenuOpen,
+    setDemoModalOpen,
+    setCollateralModalOpen,
+    setAuthModalOpen,
+  ]);
 
   const balance = state.user?.account.balanceUsd ?? 0;
   const points = state.user?.account.predictPoints ?? 0;
@@ -107,10 +140,14 @@ export function Navbar() {
           borderColor: "var(--border-color)",
         }}
       >
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-3">
-          {/* Brand + Signature Optimal-Big Neon Dot + Nav Links */}
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-2 px-4 py-3">
+          {/* Brand + Signature Optimal-Big Neon Dot + Desktop Nav Links */}
+          <div className="flex items-center gap-6 min-w-0">
+            <Link
+              href="/"
+              className="flex shrink-0 items-center gap-2.5 rounded-xl"
+              aria-label="Voltz Home"
+            >
               <div
                 className="flex h-9 w-9 items-center justify-center rounded-xl shadow-sm"
                 style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
@@ -132,7 +169,10 @@ export function Navbar() {
               </span>
             </Link>
 
-            <nav className="flex items-center gap-1 text-sm font-semibold">
+            <nav
+              aria-label="Primary navigation"
+              className="hidden lg:flex items-center gap-1 text-sm font-semibold"
+            >
               {NAV_ITEMS.map((item) => {
                 const active =
                   item.href === "/"
@@ -142,7 +182,8 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="rounded-xl px-3.5 py-1.5 transition"
+                    aria-current={active ? "page" : undefined}
+                    className="rounded-xl px-3.5 py-1.5 transition hover:opacity-90"
                     style={
                       active
                         ? {
@@ -160,11 +201,13 @@ export function Navbar() {
             </nav>
           </div>
 
-          {/* Right Controls: Dual-Mode Switcher, Balance, Deposit/Faucet, Theme, Auth */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Dual-Mode Toggle: Real Devnet vs Demo Mode (2.5 Devnet SOL Gate) */}
+          {/* Right Controls: Dual-Mode Switcher, Balance, Deposit/Faucet, Theme, Auth, Mobile Menu */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Dual-Mode Toggle: Real Devnet vs Demo Mode (Desktop & Tablet) */}
             <div
-              className="flex items-center rounded-xl p-1 text-xs font-bold"
+              role="group"
+              aria-label="Trading mode"
+              className="hidden md:flex items-center rounded-xl p-1 text-xs font-bold"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 border: "1px solid var(--border-color)",
@@ -172,8 +215,9 @@ export function Navbar() {
             >
               <button
                 type="button"
+                aria-pressed={activeMode === "DEVNET_LIVE"}
                 onClick={() => void switchMode("DEVNET_LIVE")}
-                className="flex items-center gap-1 rounded-lg px-2.5 py-1 transition"
+                className="flex items-center gap-1 rounded-lg px-2.5 py-1 transition cursor-pointer"
                 style={
                   activeMode === "DEVNET_LIVE"
                     ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -186,8 +230,9 @@ export function Navbar() {
               </button>
               <button
                 type="button"
+                aria-pressed={activeMode === "DEMO"}
                 onClick={() => void switchMode("DEMO")}
-                className="flex items-center gap-1 rounded-lg px-2.5 py-1 transition"
+                className="flex items-center gap-1 rounded-lg px-2.5 py-1 transition cursor-pointer"
                 style={
                   activeMode === "DEMO"
                     ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -205,7 +250,7 @@ export function Navbar() {
             </div>
 
             <div
-              className="hidden sm:flex items-center gap-3 rounded-xl px-3.5 py-1.5 text-xs"
+              className="hidden xl:flex items-center gap-3 rounded-xl px-3.5 py-1.5 text-xs"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 border: "1px solid var(--border-color)",
@@ -233,7 +278,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setCollateralModalOpen(true)}
-                className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition"
+                className="hidden sm:flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer hover:opacity-90"
                 style={{
                   backgroundColor: "var(--bg-elevated)",
                   border: "1px solid var(--border-strong)",
@@ -247,7 +292,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => void faucetTopUp()}
-                className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition"
+                className="hidden sm:flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer hover:opacity-90"
                 style={{
                   backgroundColor: "var(--bg-elevated)",
                   border: "1px solid var(--border-color)",
@@ -262,8 +307,8 @@ export function Navbar() {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label="Toggle Light/Dark Mode"
-              className="flex h-9 w-9 items-center justify-center rounded-xl transition"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="flex h-9 w-9 items-center justify-center rounded-xl transition cursor-pointer hover:opacity-90"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 border: "1px solid var(--border-color)",
@@ -280,16 +325,17 @@ export function Navbar() {
               <div className="flex items-center gap-1.5">
                 <Link
                   href="/portfolio"
-                  className="volt-btn flex items-center gap-2 px-3.5 py-2 text-xs"
+                  className="volt-btn flex items-center gap-2 px-3 py-2 text-xs max-w-[130px] sm:max-w-none truncate"
                 >
-                  <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                  {authLabel}
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                  <span className="truncate">{authLabel}</span>
                 </Link>
                 <button
                   type="button"
                   onClick={logoutWeb2}
                   title="Sign out"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                  aria-label="Sign out"
+                  className="hidden sm:flex h-9 w-9 items-center justify-center rounded-xl cursor-pointer hover:opacity-90"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
                     border: "1px solid var(--border-color)",
@@ -302,20 +348,205 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleSignInClick}
-                className="volt-btn px-4 py-2 text-xs shadow-sm"
+                className="volt-btn px-3 sm:px-4 py-2 text-xs shadow-sm whitespace-nowrap"
               >
-                Sign In / Connect
+                <span className="sm:hidden">Sign In</span>
+                <span className="hidden sm:inline">Sign In / Connect</span>
               </button>
             )}
+
+            {/* Mobile Drawer Trigger */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              className="flex lg:hidden h-9 w-9 items-center justify-center rounded-xl transition cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div
+            id="mobile-nav-drawer"
+            className="lg:hidden border-t px-4 py-4 space-y-4"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-color)",
+            }}
+          >
+            <nav aria-label="Mobile navigation" className="grid grid-cols-2 gap-1.5 text-sm font-semibold">
+              {NAV_ITEMS.map((item) => {
+                const active =
+                  item.href === "/"
+                    ? pathname === "/"
+                    : pathname?.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="rounded-xl px-3.5 py-2.5 text-center transition"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: "var(--volt)",
+                            color: "#09090B",
+                            fontWeight: 700,
+                          }
+                        : {
+                            backgroundColor: "var(--bg-elevated)",
+                            color: "var(--text-secondary)",
+                          }
+                    }
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div
+              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                border: "1px solid var(--border-color)",
+              }}
+            >
+              <div>
+                <span style={{ color: "var(--text-muted)" }}>
+                  {activeMode === "DEMO" ? "Demo Balance: " : "Devnet Balance: "}
+                </span>
+                <strong className="font-mono text-sm">
+                  $
+                  {balance.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </strong>
+              </div>
+              <div className="font-mono font-bold">
+                {points.toLocaleString()} <span style={{ color: "var(--text-muted)" }}>VP</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Mobile trading mode"
+                className="flex flex-1 items-center rounded-xl p-1 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--bg-elevated)",
+                  border: "1px solid var(--border-color)",
+                }}
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeMode === "DEVNET_LIVE"}
+                  onClick={() => {
+                    void switchMode("DEVNET_LIVE");
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition"
+                  style={
+                    activeMode === "DEVNET_LIVE"
+                      ? { backgroundColor: "var(--volt)", color: "#09090B" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Real Devnet
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeMode === "DEMO"}
+                  onClick={() => {
+                    void switchMode("DEMO");
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition"
+                  style={
+                    activeMode === "DEMO"
+                      ? { backgroundColor: "var(--volt)", color: "#09090B" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  {!demoUnlocked && <Lock className="h-3 w-3" />}
+                  Demo
+                </button>
+              </div>
+
+              {activeMode === "DEVNET_LIVE" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setCollateralModalOpen(true);
+                  }}
+                  className="volt-btn flex items-center gap-1 px-3.5 py-2 text-xs"
+                >
+                  <ArrowDownToLine className="h-3.5 w-3.5" />
+                  Deposit
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void faucetTopUp();
+                  }}
+                  className="volt-btn flex items-center gap-1 px-3.5 py-2 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  +$1k Demo
+                </button>
+              )}
+
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logoutWeb2();
+                  }}
+                  className="flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold"
+                  style={{
+                    backgroundColor: "var(--bg-elevated)",
+                    border: "1px solid var(--border-color)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Modal 1: Unlock Counterpart Demo Mode (2.5 Devnet SOL Access Gate) */}
       {demoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="demo-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDemoModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
           <div
-            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             style={{
               backgroundColor: "var(--bg-surface)",
               border: "1px solid var(--border-strong)",
@@ -330,7 +561,9 @@ export function Navbar() {
                   <Lock className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-extrabold">Unlock Counterpart Demo Mode</h2>
+                  <h2 id="demo-modal-title" className="text-base font-extrabold">
+                    Unlock Counterpart Demo Mode
+                  </h2>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                     One-time 2.5 Devnet SOL anti-sybil access fee
                   </p>
@@ -338,8 +571,9 @@ export function Navbar() {
               </div>
               <button
                 type="button"
+                aria-label="Close demo unlock modal"
                 onClick={() => setDemoModalOpen(false)}
-                className="rounded-lg p-1"
+                className="rounded-lg p-1 cursor-pointer"
                 style={{ color: "var(--text-secondary)" }}
               >
                 <X className="h-5 w-5" />
@@ -368,7 +602,9 @@ export function Navbar() {
               </div>
               <div className="flex items-center justify-between">
                 <span style={{ color: "var(--text-muted)" }}>Required Access Fee</span>
-                <strong className="font-mono text-[#E8FF00]">2.500 Devnet SOL</strong>
+                <strong className="font-mono" style={{ color: "var(--volt-text-accent)" }}>
+                  2.500 Devnet SOL
+                </strong>
               </div>
             </div>
 
@@ -448,9 +684,17 @@ export function Navbar() {
 
       {/* Modal 2: Real Devnet Mode Collateral Deposit & Withdrawal */}
       {collateralModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="collateral-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCollateralModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
           <div
-            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
             style={{
               backgroundColor: "var(--bg-surface)",
               border: "1px solid var(--border-strong)",
@@ -465,7 +709,9 @@ export function Navbar() {
                   <ShieldCheck className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-extrabold">Real Devnet Collateral Vault</h2>
+                  <h2 id="collateral-modal-title" className="text-base font-extrabold">
+                    Real Devnet Collateral Vault
+                  </h2>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                     On-chain Solana Devnet custody • Live SOL/USD = ${solSpot.toFixed(2)}
                   </p>
@@ -473,8 +719,9 @@ export function Navbar() {
               </div>
               <button
                 type="button"
+                aria-label="Close collateral vault modal"
                 onClick={() => setCollateralModalOpen(false)}
-                className="rounded-lg p-1"
+                className="rounded-lg p-1 cursor-pointer"
                 style={{ color: "var(--text-secondary)" }}
               >
                 <X className="h-5 w-5" />
@@ -665,9 +912,17 @@ export function Navbar() {
 
       {/* Modal 3: Sign-In Modal (Gmail, Email, or Solana Wallet) */}
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAuthModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
           <div
-            className="w-full max-w-md rounded-2xl p-6 shadow-2xl"
+            className="w-full max-w-md rounded-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto"
             style={{
               backgroundColor: "var(--bg-surface)",
               border: "1px solid var(--border-strong)",
@@ -681,12 +936,15 @@ export function Navbar() {
                 >
                   <Zap className="h-4 w-4 fill-current" />
                 </div>
-                <h2 className="text-lg font-extrabold">Sign in to Voltz</h2>
+                <h2 id="auth-modal-title" className="text-lg font-extrabold">
+                  Sign in to Voltz
+                </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close sign in modal"
                 onClick={() => setAuthModalOpen(false)}
-                className="rounded-lg p-1"
+                className="rounded-lg p-1 cursor-pointer"
                 style={{ color: "var(--text-secondary)" }}
               >
                 <X className="h-5 w-5" />
@@ -814,24 +1072,36 @@ export function Navbar() {
       {/* Global Toast */}
       {toast && (
         <div
-          className="fixed right-5 bottom-5 z-50 max-w-sm rounded-2xl p-4 shadow-2xl"
+          role={toast.type === "err" ? "alert" : "status"}
+          aria-live="polite"
+          className="fixed right-4 bottom-4 left-4 sm:left-auto sm:right-5 sm:bottom-5 z-50 sm:max-w-sm rounded-2xl p-4 shadow-2xl"
           style={{
             backgroundColor: "var(--bg-surface)",
-            border: "1px solid var(--border-strong)",
+            border:
+              toast.type === "err"
+                ? "1px solid var(--no-color)"
+                : "1px solid var(--border-strong)",
           }}
         >
           <div className="flex items-start gap-2.5 text-xs">
-            <CheckCircle2
-              className="mt-0.5 h-4 w-4 shrink-0"
-              style={{ color: toast.type === "ok" ? "var(--yes-color)" : "var(--no-color)" }}
-            />
-            <div>
-              <p className="font-semibold">{toast.text}</p>
+            {toast.type === "ok" ? (
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ color: "var(--yes-color)" }}
+              />
+            ) : (
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ color: "var(--no-color)" }}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold leading-snug">{toast.text}</p>
               {toast.url && (
                 <a
                   href={toast.url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="mt-1 inline-flex items-center gap-1 font-bold underline"
                 >
                   View on Solscan <ExternalLink className="h-3 w-3" />
