@@ -310,58 +310,6 @@ export interface VoltzShieldRecord {
   openedAtMs: number;
 }
 
-// Optional hooks for seamless delegation when merged with Track 2A (`@contracts-engine`)
-interface ExtendedVoltEngine extends VoltEngine {
-  getCommitmentBatches?: (limit?: number) => MatchCommitmentBatch[];
-  getMatchProof?: (
-    batchId: string,
-    matchId: string
-  ) => {
-    batchId: string;
-    matchId: string;
-    merkleRoot: string;
-    leafHash: string;
-    proof: MerkleProofStep[];
-    rawOrdersPruned: boolean;
-    onChainTxSig: string | null;
-  } | null;
-  verifyMatchCommitment?: (params: {
-    batchId: string;
-    matchId?: string;
-    leafHash?: string;
-    proof?: MerkleProofStep[];
-  }) => {
-    verified: boolean;
-    batchId: string;
-    matchId?: string | null;
-    merkleRoot: string;
-    leafHash: string;
-    computedRoot: string;
-    proofSteps?: number;
-    rawOrdersPruned: boolean;
-    onChainTxSig: string | null;
-  } | null;
-  getCatalystPositions?: (wallet?: string) => CatalystPositionRecord[];
-  openCatalystPosition?: (params: {
-    wallet: string;
-    marketId: string;
-    side: "YES" | "NO";
-    collateralUsd: number;
-    entryPrice: number;
-    auth?: Request["auth"];
-  }) => { position?: CatalystPositionRecord; account?: unknown } | CatalystPositionRecord;
-  openPerpWithShield?: (params: {
-    wallet: string;
-    perpMarketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
-    perpSide: "LONG" | "SHORT";
-    perpMarginUsd: number;
-    perpLeverage: number;
-    shieldSeriesId: string;
-    shieldMarginUsd: number;
-    auth?: Request["auth"];
-  }) => Record<string, unknown>;
-}
-
 function handleV2Error(res: Response, err: unknown): void {
   if (err instanceof HttpStatusError) {
     res.status(err.statusCode).json({ ok: false, error: err.message });
@@ -375,10 +323,8 @@ export function createV2FeaturesRouter(
   onMutate?: () => void
 ): Router {
   const router = express.Router();
-  const extEngine = engine as ExtendedVoltEngine;
 
   const commitmentBatches = createSeededCommitmentBatches();
-  const catalystPositions: CatalystPositionRecord[] = [];
   const shieldRecords: VoltzShieldRecord[] = [];
   const claimedInvalidRefunds = new Set<string>();
 
@@ -456,10 +402,19 @@ export function createV2FeaturesRouter(
     const seededBatches: MatchCommitmentBatch[] = Array.from(commitmentBatches.values()).map(
       ({ leafHashesByMatchId: _l, proofsByMatchId: _p, rawMatches: _r, ...pub }) => pub
     );
-    const engineBatches =
-      typeof extEngine.getCommitmentBatches === "function"
-        ? extEngine.getCommitmentBatches()
-        : [];
+    const engineBatches: MatchCommitmentBatch[] = engine.getCommitmentBatches().map((b) => ({
+      batchId: String(b.batchId),
+      merkleRoot: b.merkleRoot,
+      matchCount: b.matchCount,
+      totalVolumeUsd: b.totalVolumeUsd,
+      windowStartMs: b.windowStartMs,
+      windowEndMs: b.windowEndMs,
+      publishedAtMs: b.publishedAtMs ?? b.windowEndMs,
+      onChainTxSig: b.onChainTxSig ?? "pending-devnet-anchor",
+      rawOrdersPruned: b.rawOrdersPruned,
+      retentionPolicy: "Raw order records deleted after 15 days; 2h Merkle root + proofs remain permanently verifiable.",
+      sampleMatchIds: b.sampleMatchIds,
+    }));
     const seen = new Set(engineBatches.map((b) => b.batchId));
     const mergedBatches = [
       ...engineBatches,
@@ -477,10 +432,21 @@ export function createV2FeaturesRouter(
     const batchId = String(req.params.batchId || "").slice(0, 64);
     const matchId = String(req.params.matchId || "").slice(0, 64);
 
-    if (typeof extEngine.getMatchProof === "function") {
-      const engineProof = extEngine.getMatchProof(batchId, matchId);
+    const numericBatchId = Number(batchId);
+    if (Number.isInteger(numericBatchId) && numericBatchId >= 0) {
+      const engineProof = engine.getMatchProof(numericBatchId, matchId);
       if (engineProof) {
-        res.json({ ok: true, ...engineProof });
+        const batchMeta = engine.getCommitmentBatches().find((b) => b.batchId === numericBatchId);
+        res.json({
+          ok: true,
+          batchId: String(engineProof.batchId),
+          matchId: engineProof.matchId,
+          merkleRoot: batchMeta?.merkleRoot ?? "",
+          leafHash: engineProof.leafHash,
+          proof: engineProof.proof,
+          rawOrdersPruned: batchMeta?.rawOrdersPruned ?? false,
+          onChainTxSig: batchMeta?.onChainTxSig ?? "pending-devnet-anchor",
+        });
         return;
       }
     }
@@ -523,20 +489,31 @@ export function createV2FeaturesRouter(
         throw new HttpStatusError(400, `Merkle proof depth exceeds maximum (${MAX_PROOF_DEPTH})`);
       }
 
+      const numericBatchId = Number(batchId);
       if (
-        typeof extEngine.verifyMatchCommitment === "function" &&
-        !commitmentBatches.has(batchId)
+        !commitmentBatches.has(batchId) &&
+        Number.isInteger(numericBatchId) &&
+        numericBatchId >= 0
       ) {
-        const engineRes = extEngine.verifyMatchCommitment({
-          batchId,
+        const engineRes = engine.verifyMatchCommitment({
+          batchId: numericBatchId,
           matchId,
           leafHash: customLeafHash,
           proof: customProof,
         });
-        if (engineRes) {
-          res.json({ ok: true, ...engineRes });
-          return;
-        }
+        res.json({
+          ok: true,
+          verified: engineRes.verified,
+          batchId: String(engineRes.batchId),
+          matchId: matchId ?? null,
+          merkleRoot: engineRes.merkleRoot,
+          leafHash: engineRes.leafHash,
+          computedRoot: engineRes.computedRoot,
+          proofSteps: customProof?.length ?? 0,
+          rawOrdersPruned: engineRes.rawOrdersPruned,
+          onChainTxSig: engineRes.onChainTxSig ?? "pending-devnet-anchor",
+        });
+        return;
       }
 
       const batch = commitmentBatches.get(batchId);
@@ -587,19 +564,9 @@ export function createV2FeaturesRouter(
   router.get("/catalyst/positions", (req: Request, res: Response) => {
     const wallet =
       typeof req.query.wallet === "string" ? req.query.wallet.trim().slice(0, 48) : undefined;
-    if (typeof extEngine.getCatalystPositions === "function") {
-      res.json({
-        ok: true,
-        positions: extEngine.getCatalystPositions(wallet),
-      });
-      return;
-    }
-    const filtered = wallet
-      ? catalystPositions.filter((p) => p.wallet === wallet)
-      : catalystPositions.slice(-50);
     res.json({
       ok: true,
-      positions: filtered,
+      positions: engine.getCatalystPositions(wallet),
     });
   });
 
@@ -624,69 +591,25 @@ export function createV2FeaturesRouter(
       }
 
       const entryPrice = side === "YES" ? market.yesPrice : market.noPrice;
-
-      if (typeof extEngine.openCatalystPosition === "function") {
-        const raw = extEngine.openCatalystPosition({
-          wallet: req.auth!.wallet,
-          marketId: market.id,
-          side,
-          collateralUsd,
-          entryPrice,
-          auth: req.auth,
-        });
-        const position =
-          raw && typeof raw === "object" && "position" in raw && raw.position
-            ? raw.position
-            : (raw as CatalystPositionRecord);
-        onMutate?.();
-        res.json({ ok: true, position });
-        return;
-      }
-
-      const account = engine.getOrCreateAuthenticatedWallet(req.auth!.wallet);
-      if (account.activeMode === "DEMO" && !account.demoUnlocked) {
-        throw new HttpStatusError(
-          402,
-          "Demo Mode is locked — unlock Demo Mode or switch to Real Devnet mode before opening positions."
-        );
-      }
-      const availableUsd =
-        account.activeMode === "DEMO" ? account.demoBalanceUsd : account.liveBalanceUsd;
-      if (availableUsd + 1e-6 < collateralUsd) {
-        throw new HttpStatusError(
-          400,
-          `Insufficient balance ($${availableUsd.toFixed(2)} available, $${collateralUsd.toFixed(2)} required).`
-        );
-      }
-
-      const shares = Number((collateralUsd / entryPrice).toFixed(4));
-      const maxPayoutUsd = Number(shares.toFixed(2));
-
-      const position: CatalystPositionRecord = {
-        id: `cat_${crypto.randomBytes(6).toString("hex")}`,
+      const result = engine.openCatalystPosition({
         wallet: req.auth!.wallet,
         marketId: market.id,
-        marketTitle: market.title,
-        ticker: market.ticker,
         side,
-        collateralUsd: Number(collateralUsd.toFixed(2)),
-        maxLossUsd: Number(collateralUsd.toFixed(2)),
+        collateralUsd,
         entryPrice,
-        shares,
-        maxPayoutUsd,
-        zeroLiquidation: true,
-        autoSettleCurrency: "USDC",
-        autoSettleAtIso: market.resolutionTime,
-        status: "OPEN",
-        openedAtMs: Date.now(),
-      };
-
-      if (catalystPositions.length >= MAX_STORED_CATALYST_POSITIONS) {
-        catalystPositions.shift();
-      }
-      catalystPositions.push(position);
+        auth: req.auth,
+      });
       onMutate?.();
-      res.json({ ok: true, position });
+      res.json({
+        ok: true,
+        position: {
+          ...result.position,
+          marketTitle: market.title,
+          ticker: market.ticker,
+          autoSettleCurrency: "USDC",
+          autoSettleAtIso: market.resolutionTime,
+        },
+      });
     } catch (e) {
       handleV2Error(res, e);
     }
@@ -850,8 +773,8 @@ export function createV2FeaturesRouter(
     res.json({
       ok: true,
       catalogMarketsCount: CATALOG_MARKETS.length,
-      commitmentBatchesCount: commitmentBatches.size,
-      catalystPositionsCount: catalystPositions.length,
+      commitmentBatchesCount: commitmentBatches.size + engine.getCommitmentBatches().length,
+      catalystPositionsCount: engine.getCatalystPositions().length,
       activeShieldsCount: shieldRecords.length,
     });
   });
