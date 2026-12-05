@@ -19,6 +19,7 @@ import {
   CatalogMarketCategory,
   CatalystPosition,
 } from "@/lib/types";
+import { Badge, Button, Card, Input, Modal, SkeletonCard, Tabs } from "@/components/ui";
 
 type FilterTab = "ALL" | CatalogMarketCategory;
 
@@ -174,20 +175,21 @@ export function NewMarketsSection() {
     return markets.filter((m) => m.category === activeTab);
   }, [markets, activeTab]);
 
+  const parsedCollateral = Number(collateralInput);
+  const collateralError =
+    !Number.isFinite(parsedCollateral) || parsedCollateral < 1 || parsedCollateral > 50_000
+      ? "Collateral must be between $1 and $50,000 USDC."
+      : null;
+
   const handleOpenPosition = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tradeTarget) return;
-    const collateralUsd = Number(collateralInput);
-    if (!Number.isFinite(collateralUsd) || collateralUsd < 1 || collateralUsd > 50_000) {
-      showToast("err", "Collateral must be between $1 and $50,000 USDC.");
-      return;
-    }
+    if (!tradeTarget || collateralError) return;
     setSubmitting(true);
     try {
       const res = await authedPost<{ position?: CatalystPosition }>("/api/v2/catalyst/open", {
         marketId: tradeTarget.market.id,
         side: tradeTarget.side,
-        collateralUsd,
+        collateralUsd: parsedCollateral,
       });
       if (!res.ok || !res.position) {
         throw new Error(res.error || "Could not open position");
@@ -205,225 +207,213 @@ export function NewMarketsSection() {
     }
   };
 
-  const tabs: Array<{ id: FilterTab; label: string; icon: React.ReactNode }> = [
-    { id: "ALL", label: "All Markets", icon: <Sparkles className="h-3.5 w-3.5" /> },
-    { id: "IPO", label: "IPO Markets", icon: <Building2 className="h-3.5 w-3.5" /> },
-    { id: "HACKATHON", label: "Hackathon", icon: <Trophy className="h-3.5 w-3.5" /> },
-    { id: "CATALYST", label: "Max-Loss Catalysts", icon: <Zap className="h-3.5 w-3.5" /> },
-  ];
-
-  const categoryBadgeStyle = (cat: CatalogMarketCategory) => {
-    if (cat === "IPO") {
-      return {
-        bg: "var(--volt-soft)",
-        color: "var(--volt-text-accent)",
-        border: "var(--volt-border)",
-        label: "IPO",
-      };
-    }
-    if (cat === "HACKATHON") {
-      return {
-        bg: "var(--yes-soft)",
-        color: "var(--yes-color)",
-        border: "rgba(22, 199, 132, 0.35)",
-        label: "HACKATHON",
-      };
-    }
-    return {
-      bg: "var(--bg-elevated)",
-      color: "var(--text-primary)",
-      border: "var(--border-strong)",
-      label: "ZERO-LIQ CATALYST",
-    };
+  const categoryBadge = (cat: CatalogMarketCategory) => {
+    if (cat === "IPO") return { variant: "ivory" as const, label: "IPO" };
+    if (cat === "HACKATHON") return { variant: "yes" as const, label: "HACKATHON" };
+    return { variant: "sage" as const, label: "ZERO-LIQ CATALYST" };
   };
 
   return (
-    <section aria-label="Event, IPO, Hackathon, and Max-Loss Catalyst Markets" className="space-y-6">
-      {/* Header & Filter Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--volt-border)] bg-[var(--volt-soft)] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[var(--volt-text-accent)]">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Zero-Liquidation · Explicit Dispute &amp; Refund Rules
+    <section
+      aria-label="Event, IPO, Hackathon, and Max-Loss Catalyst Markets"
+      className="space-y-6 pt-8 border-t border-[var(--border-hairline)]"
+    >
+      {/* Header & Category Tabs */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            ZERO-LIQUIDATION · 24H DISPUTE &amp; 100% INVALID REFUND
           </div>
-          <h2 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
-            IPO, Hackathon &amp; Max-Loss Catalyst Markets
+          <h2 className="text-[clamp(1.5rem,2.6vw,2rem)] font-medium leading-[1.15] tracking-[-0.03em]">
+            <span className="text-[var(--text-primary)]">IPO, Hackathon &amp; Catalyst Markets. </span>
+            <span className="text-[var(--text-secondary)]">Explicit oracle rules.</span>
           </h2>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Every contract publishes its primary resolution oracle, 24h dispute window, and 100% invalid-market USDC refund rule upfront.
-          </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Filter event markets by category"
-          className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-1"
-        >
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--volt)] ${
-                  active
-                    ? "bg-[var(--volt)] text-[var(--volt-ink)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <Tabs<FilterTab>
+          ariaLabel="Filter event markets by category"
+          size="sm"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              value: "ALL",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} /> All
+                </span>
+              ),
+            },
+            {
+              value: "IPO",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5" strokeWidth={1.6} /> IPO Markets
+                </span>
+              ),
+            },
+            {
+              value: "HACKATHON",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Trophy className="h-3.5 w-3.5" strokeWidth={1.6} /> Hackathon
+                </span>
+              ),
+            },
+            {
+              value: "CATALYST",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <Zap className="h-3.5 w-3.5" strokeWidth={1.6} /> Max-Loss Catalysts
+                </span>
+              ),
+            },
+          ]}
+        />
       </div>
 
-      {/* Market Grid */}
+      {/* Market Cards Grid */}
       {loading && filteredMarkets.length === 0 ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2].map((idx) => (
-            <div
-              key={idx}
-              className="volt-card h-64 animate-pulse p-5"
-              aria-busy="true"
-            />
+            <SkeletonCard key={idx} lines={4} />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredMarkets.map((market) => {
-            const badge = categoryBadgeStyle(market.category);
+            const cat = categoryBadge(market.category);
             const rulesOpen = expandedRulesId === market.id;
             const yesPct = Math.round(market.yesPrice * 100);
             const noPct = Math.round(market.noPrice * 100);
 
             return (
-              <article
+              <Card
                 key={market.id}
-                className="volt-card-hover flex flex-col justify-between p-5"
+                padding="md"
+                interactive
+                className="flex flex-col justify-between gap-4"
               >
-                <div>
-                  {/* Top Row: Category + Ticker + Zero-Liq badge */}
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span
-                      className="inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                      style={{
-                        backgroundColor: badge.bg,
-                        color: badge.color,
-                        borderColor: badge.border,
-                      }}
-                    >
-                      {badge.label}
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-[var(--text-muted)]">
+                <div className="space-y-3">
+                  {/* Top Row */}
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={cat.variant}>{cat.label}</Badge>
+                    <span className="font-mono text-xs text-[var(--text-muted)]">
                       {market.ticker}
                     </span>
                   </div>
 
                   {/* Title & Subtitle */}
-                  <h3 className="text-base font-bold leading-snug text-[var(--text-primary)]">
-                    {market.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {market.subtitle}
-                  </p>
+                  <div>
+                    <h3 className="text-[15px] font-medium leading-snug text-[var(--text-primary)]">
+                      {market.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {market.subtitle}
+                    </p>
+                  </div>
 
-                  {/* Catalyst / Protection Pills */}
-                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                  {/* Protection Badges */}
+                  <div className="flex flex-wrap gap-1.5">
                     {market.zeroLiquidation && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                        <ShieldCheck className="h-3 w-3 text-[var(--yes-color)]" />
+                      <Badge variant="default">
+                        <ShieldCheck
+                          className="h-3 w-3 text-[var(--yes-color)]"
+                          strokeWidth={1.6}
+                        />
                         No Liquidation
-                      </span>
+                      </Badge>
                     )}
-                    {market.maxLossCapped && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                        Max Loss = Collateral
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
-                      <Scale className="h-3 w-3" />
+                    {market.maxLossCapped && <Badge variant="default">Max Loss = Collateral</Badge>}
+                    <Badge variant="default">
+                      <Scale className="h-3 w-3" strokeWidth={1.6} />
                       {market.disputeWindowHours}h Dispute
-                    </span>
+                    </Badge>
                   </div>
 
                   {/* Probability Bar */}
-                  <div className="mt-4">
-                    <div className="mb-1 flex justify-between text-xs font-semibold">
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex justify-between font-mono text-xs font-medium tabular-nums">
                       <span className="text-[var(--yes-color)]">YES {yesPct}¢</span>
                       <span className="text-[var(--no-color)]">NO {noPct}¢</span>
                     </div>
-                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                       <div
-                        style={{ width: `${yesPct}%`, backgroundColor: "var(--yes-color)" }}
+                        className="bg-[var(--yes-color)]"
+                        style={{ width: `${yesPct}%` }}
                         aria-hidden="true"
                       />
                       <div
-                        style={{ width: `${noPct}%`, backgroundColor: "var(--no-color)" }}
+                        className="bg-[var(--no-color)]"
+                        style={{ width: `${noPct}%` }}
                         aria-hidden="true"
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* Action Buttons & Metadata Footer */}
-                <div className="mt-4 space-y-3 border-t border-[var(--border-color)] pt-3">
+                {/* Actions & Expandable Resolution / Dispute Rules */}
+                <div className="space-y-3 border-t border-[var(--border-hairline)] pt-3">
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      fullWidth
                       onClick={() => setTradeTarget({ market, side: "YES" })}
-                      className="rounded-xl border border-[rgba(22,199,132,0.35)] bg-[var(--yes-soft)] px-3 py-2 text-xs font-bold text-[var(--yes-color)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--volt)]"
+                      className="border-[var(--yes-color)]/30 bg-[var(--yes-bg)] text-[var(--yes-color)] hover:border-[var(--yes-color)]/60 font-mono"
                     >
                       Buy YES · {yesPct}¢
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      fullWidth
                       onClick={() => setTradeTarget({ market, side: "NO" })}
-                      className="rounded-xl border border-[rgba(234,57,67,0.35)] bg-[var(--no-soft)] px-3 py-2 text-xs font-bold text-[var(--no-color)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--volt)]"
+                      className="border-[var(--no-color)]/30 bg-[var(--no-bg)] text-[var(--no-color)] hover:border-[var(--no-color)]/60 font-mono"
                     >
                       Buy NO · {noPct}¢
-                    </button>
+                    </Button>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                  <div className="flex items-center justify-between font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                     <span>Vol {formatUsdCompact(market.volumeUsd)}</span>
                     <span>Liq {formatUsdCompact(market.liquidityUsd)}</span>
                     <button
                       type="button"
                       aria-expanded={rulesOpen}
                       onClick={() => setExpandedRulesId(rulesOpen ? null : market.id)}
-                      className="inline-flex items-center gap-1 font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--volt)]"
+                      className="inline-flex items-center gap-1 font-sans font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       Rules
                       {rulesOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
+                        <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.6} />
                       ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
+                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.6} />
                       )}
                     </button>
                   </div>
 
                   {rulesOpen && (
-                    <div className="space-y-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    <div className="space-y-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                       <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
+                        <span className="font-medium text-[var(--text-primary)]">
                           Resolution Source:{" "}
                         </span>
                         {market.resolutionSource}
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <CalendarClock className="h-3.5 w-3.5 shrink-0 text-[var(--volt-text-accent)]" />
+                      <div className="flex items-start gap-1.5">
+                        <CalendarClock
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-sage)]"
+                          strokeWidth={1.6}
+                        />
                         <span>
                           <strong className="text-[var(--text-primary)]">Resolution Time:</strong>{" "}
-                          {formatUtcDate(market.resolutionTime)} ({market.disputeWindowHours}h dispute window)
+                          {formatUtcDate(market.resolutionTime)} ({market.disputeWindowHours}h
+                          dispute window)
                         </span>
                       </div>
                       <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
+                        <span className="font-medium text-[var(--text-primary)]">
                           Invalid Refund Rule:{" "}
                         </span>
                         {market.invalidRefundRule}
@@ -431,43 +421,22 @@ export function NewMarketsSection() {
                     </div>
                   )}
                 </div>
-              </article>
+              </Card>
             );
           })}
         </div>
       )}
 
-      {/* Inline Max-Loss Order Ticket */}
-      {tradeTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Open ${tradeTarget.side} position on ${tradeTarget.market.title}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
-        >
-          <form
-            onSubmit={handleOpenPosition}
-            className="volt-card w-full max-w-md space-y-4 p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--volt-text-accent)]">
-                  Zero-Liquidation Max-Loss Order
-                </span>
-                <h3 className="mt-0.5 text-base font-bold text-[var(--text-primary)]">
-                  {tradeTarget.market.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTradeTarget(null)}
-                aria-label="Close order modal"
-                className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-              >
-                ✕
-              </button>
-            </div>
-
+      {/* Zero-Liquidation Max-Loss Order Modal */}
+      <Modal
+        open={Boolean(tradeTarget)}
+        onClose={() => setTradeTarget(null)}
+        title={tradeTarget?.market.title || ""}
+        subtitle="Zero-liquidation max-loss contract · Auto-settles in USDC"
+        icon={<ShieldCheck className="h-4 w-4 text-[var(--yes-color)]" strokeWidth={1.6} />}
+      >
+        {tradeTarget && (
+          <form onSubmit={handleOpenPosition} className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
               {(["YES", "NO"] as const).map((side) => {
                 const selected = tradeTarget.side === side;
@@ -477,14 +446,16 @@ export function NewMarketsSection() {
                   <button
                     key={side}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setTradeTarget({ ...tradeTarget, side })}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    className={[
+                      "rounded-lg border px-3 py-2.5 font-mono text-xs font-medium transition-colors cursor-pointer tabular-nums",
                       selected
                         ? side === "YES"
-                          ? "border-[var(--yes-color)] bg-[var(--yes-soft)] text-[var(--yes-color)]"
-                          : "border-[var(--no-color)] bg-[var(--no-soft)] text-[var(--no-color)]"
-                        : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-                    }`}
+                          ? "border-[var(--yes-color)] bg-[var(--yes-bg)] text-[var(--yes-color)]"
+                          : "border-[var(--no-color)] bg-[var(--no-bg)] text-[var(--no-color)]"
+                        : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]",
+                    ].join(" ")}
                   >
                     {side} · {Math.round(price * 100)}¢
                   </button>
@@ -492,24 +463,20 @@ export function NewMarketsSection() {
               })}
             </div>
 
-            <div>
-              <label
-                htmlFor="v2-catalyst-collateral"
-                className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
-              >
-                Collateral (USDC · Strictly Capped Max Loss)
-              </label>
-              <input
-                id="v2-catalyst-collateral"
-                type="number"
-                min={1}
-                max={50000}
-                step="1"
-                value={collateralInput}
-                onChange={(e) => setCollateralInput(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3.5 py-2.5 font-mono text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--volt)] focus:outline-none"
-              />
-            </div>
+            <Input
+              id="v2-catalyst-collateral"
+              label="Collateral (USDC · Strictly Capped Max Loss)"
+              type="number"
+              min={1}
+              max={50000}
+              step="1"
+              mono
+              prefix="$"
+              suffix="USDC"
+              value={collateralInput}
+              onChange={(e) => setCollateralInput(e.target.value)}
+              error={collateralError}
+            />
 
             {(() => {
               const col = Math.max(0, Number(collateralInput) || 0);
@@ -519,57 +486,60 @@ export function NewMarketsSection() {
                   : tradeTarget.market.noPrice;
               const estShares = px > 0 ? col / px : 0;
               return (
-                <div className="space-y-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs">
+                <div className="space-y-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 text-xs tabular-nums">
                   <div className="flex justify-between">
                     <span className="text-[var(--text-secondary)]">Max Loss (Gap-Protected)</span>
-                    <span className="font-mono font-bold text-[var(--text-primary)]">
+                    <span className="font-mono font-medium text-[var(--text-primary)]">
                       ${col.toFixed(2)} USDC
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[var(--text-secondary)]">Est. Payout if {tradeTarget.side}</span>
-                    <span className="font-mono font-bold text-[var(--yes-color)]">
+                    <span className="text-[var(--text-secondary)]">
+                      Est. Payout if {tradeTarget.side}
+                    </span>
+                    <span className="font-mono font-medium text-[var(--yes-color)]">
                       ${estShares.toFixed(2)} USDC
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[var(--text-secondary)]">Liquidation Price</span>
-                    <span className="font-semibold text-[var(--volt-text-accent)]">
-                      None (Zero-Liquidation)
-                    </span>
+                    <Badge variant="yes">None (Zero-Liq)</Badge>
                   </div>
                 </div>
               );
             })()}
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="volt-btn w-full py-2.5 text-sm disabled:opacity-60"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={Boolean(collateralError)}
             >
               {submitting
                 ? "Submitting Order..."
                 : `Confirm ${tradeTarget.side} Order ($${Number(collateralInput || 0).toFixed(2)})`}
-            </button>
+            </Button>
           </form>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Active User Catalyst Positions Strip */}
       {myPositions.length > 0 && (
-        <div className="volt-card p-4">
-          <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-            <CheckCircle2 className="h-4 w-4 text-[var(--yes-color)]" />
+        <Card padding="md" className="space-y-3">
+          <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--yes-color)]" strokeWidth={1.6} />
             Your Active Max-Loss Event Positions ({myPositions.length})
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {myPositions.slice(0, 6).map((pos) => (
               <div
                 key={pos.id}
-                className="volt-surface-elevated rounded-xl p-3 text-xs"
+                className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs tabular-nums"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-[var(--text-primary)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-medium text-[var(--text-primary)]">
                     {pos.ticker} ·{" "}
                     <span
                       className={
@@ -581,20 +551,18 @@ export function NewMarketsSection() {
                       {pos.side}
                     </span>
                   </span>
-                  <span className="rounded bg-[var(--volt-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--volt-text-accent)]">
-                    ZERO-LIQ
-                  </span>
+                  <Badge variant="sage">ZERO-LIQ</Badge>
                 </div>
-                <div className="mt-1.5 flex justify-between text-[var(--text-secondary)]">
-                  <span>Max Loss: ${pos.maxLossUsd.toFixed(2)}</span>
-                  <span className="font-semibold text-[var(--yes-color)]">
-                    Max Payout: ${pos.maxPayoutUsd.toFixed(2)}
+                <div className="mt-2 flex justify-between font-mono text-[11px] text-[var(--text-secondary)]">
+                  <span>Max Loss ${pos.maxLossUsd.toFixed(2)}</span>
+                  <span className="text-[var(--yes-color)]">
+                    Payout ${pos.maxPayoutUsd.toFixed(2)}
                   </span>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       )}
     </section>
   );
