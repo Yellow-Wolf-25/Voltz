@@ -2,417 +2,541 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Clock, ShieldCheck, Sparkles, TrendingUp, Zap } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, ShieldCheck } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
+import { Badge, Button, Card, SkeletonCard } from "@/components/ui";
+
+const HERO_ASSETS = [
+  { symbol: "SOL", accent: "var(--accent-sage)" },
+  { symbol: "BTC", accent: "var(--accent-sand)" },
+  { symbol: "ETH", accent: "var(--yes-color)" },
+  { symbol: "NVDA", accent: "var(--text-primary)" },
+];
+
+const INFRA_PARTNERS = [
+  { name: "Solana", detail: "~400ms finality" },
+  { name: "Pyth", detail: "5-tick TWAP oracle" },
+  { name: "USDC", detail: "Auto-settlement" },
+  { name: "Anchor", detail: "2h Merkle PDAs" },
+];
 
 export default function HomePage() {
   const { state, backendLive, setAuthModalOpen, isAuthenticated } = useVolt();
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // Defer Date.now() to client mount to prevent SSR/client hydration mismatch
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
+    setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  // Pick 6 clean featured markets (BTC/ETH/SOL across 5m, 15m, 1h)
   const featuredMarkets = state.markets.slice(0, 6);
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 sm:py-12 space-y-12 sm:space-y-16">
-      {/* Clean Voltz Hero Section */}
-      <section aria-labelledby="hero-heading" className="grid grid-cols-1 items-center gap-8 lg:gap-10 lg:grid-cols-12">
-        <div className="space-y-5 sm:space-y-6 lg:col-span-6">
+    <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
+      <div className="editorial-rail">
+        {/* 1. Editorial Hero with Atmospheric Halftone Portal */}
+        <section
+          aria-labelledby="hero-heading"
+          className="relative overflow-hidden px-5 py-14 sm:px-10 sm:py-20 lg:px-12 lg:py-24"
+        >
+          {/* Subtle halftone & atmospheric sage/sand radial portal */}
           <div
-            className="inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-halftone-grid opacity-35"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[720px] -translate-x-1/2 rounded-full blur-3xl opacity-20"
             style={{
-              backgroundColor: "var(--volt-soft)",
-              border: "1px solid var(--volt-border)",
+              background:
+                "radial-gradient(ellipse at center, var(--accent-sage) 0%, var(--accent-sand) 35%, transparent 72%)",
             }}
-          >
-            <Zap className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              Built on Solana • Dynamic pm-AMM × Hybrid Orderbook
-            </span>
-            <span
-              className="hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold"
-              style={{
-                backgroundColor: backendLive ? "var(--yes-soft)" : "var(--bg-elevated)",
-                color: backendLive ? "var(--yes-color)" : "var(--text-secondary)",
-              }}
-            >
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full"
-                style={{
-                  backgroundColor: backendLive ? "var(--yes-color)" : "var(--text-muted)",
-                }}
-              />
-              {backendLive ? "Devnet Live" : "Standby"}
-            </span>
-          </div>
+          />
 
-          <h1
-            id="hero-heading"
-            className="text-3xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl"
-          >
-            Predict Short-Term Crypto.{" "}
-            <span
-              className="inline-block rounded-xl px-2.5 py-0.5"
-              style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-            >
-              Trade Perps.
-            </span>{" "}
-            Zero Clutter.
-          </h1>
-
-          <p className="max-w-xl text-sm sm:text-base leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Trade <strong>5m, 15m, and 1h</strong> outcomes on BTC, ETH, and SOL with optional{" "}
-            <strong>1x–10x Voltz Boost</strong>, or go up to <strong>50x</strong> on perpetual futures. Enjoy{" "}
-            <strong>0% Maker fees</strong>, boundary-safe dynamic taker fees, and{" "}
-            <strong>6.80% APY</strong> on open collateral.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/markets"
-              className="volt-btn inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 sm:py-3.5 text-sm shadow-sm w-full sm:w-auto"
-            >
-              Explore Predictions <ArrowRight className="h-4 w-4" />
-            </Link>
-
-            <Link
-              href="/perps"
-              className="inline-flex items-center justify-center gap-2 rounded-xl px-5 sm:px-6 py-3 sm:py-3.5 text-sm font-bold transition hover:opacity-90 w-full sm:w-auto"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                border: "1px solid var(--border-strong)",
-              }}
-            >
-              Trade SOL / BTC / ETH Perps
-            </Link>
-
-            {!isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-2 py-2 text-xs font-bold underline cursor-pointer hover:opacity-80"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Sign in with Gmail →
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-6">
-          <div className="volt-card overflow-hidden p-2 shadow-xl">
-            <img
-              src="/images/hero-volt.svg"
-              alt="Voltz — Leveraged Prediction Markets & Perpetuals"
-              className="w-full rounded-xl"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Clean 4-Metric Protocol Strip */}
-      <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          {
-            label: "Unified Vault TVL",
-            value: `$${state.lpVault.tvlUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`,
-            sub: "Backs Predictions + Perps",
-          },
-          {
-            label: "Maker Limit Fee",
-            value: "0.00%",
-            sub: "+ 25% Taker Fee Rebate",
-          },
-          {
-            label: "Open Position Yield",
-            value: `${state.feeConfig.collateralYieldApyPct.toFixed(2)}% APY`,
-            sub: "Accrues live every second",
-          },
-          {
-            label: "Solana Execution",
-            value: `~${state.solana.avgConfirmMs}ms`,
-            sub: `$${state.solana.estimatedTxFeeUsd} network fee`,
-          },
-        ].map((stat) => (
-          <div key={stat.label} className="volt-card p-4 sm:p-5">
-            <div className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-              {stat.label}
+          <div className="relative space-y-10">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                SOLANA DEVNET · UNIFIED SHARE VAULT
+              </span>
+              <Badge variant={backendLive ? "yes" : "default"} dot>
+                {backendLive ? "Engine Live" : "Standby Feed"}
+              </Badge>
             </div>
-            <div className="mt-1.5 font-mono text-xl sm:text-2xl font-extrabold tabular-nums">
-              {stat.value}
-            </div>
-            <div className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-              {stat.sub}
-            </div>
-          </div>
-        ))}
-      </section>
 
-      {/* Clean Prediction Market Cards */}
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight">
-              Live 5m • 15m • 1h Prediction Markets
-            </h2>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              Deterministic settlement • Early cash-out anytime • Optional 1x–10x Boost leverage
-            </p>
-          </div>
-          <Link
-            href="/markets"
-            className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline"
-          >
-            View all 9 markets <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {featuredMarkets.length === 0
-            ? Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className="volt-card p-5 space-y-4" aria-hidden="true">
-                  <div className="flex justify-between">
-                    <div className="volt-skeleton h-6 w-28" />
-                    <div className="volt-skeleton h-5 w-16" />
-                  </div>
-                  <div className="volt-skeleton h-5 w-3/4" />
-                  <div className="volt-skeleton h-2 w-full" />
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="volt-skeleton h-10" />
-                    <div className="volt-skeleton h-10" />
-                  </div>
-                </div>
-              ))
-            : featuredMarkets.map((mkt) => {
-                const spot = state.oracles[mkt.config.symbol].price;
-                const secsLeft = Math.max(0, Math.floor((mkt.expiryMs - nowMs) / 1000));
-                const mins = Math.floor(secsLeft / 60);
-                const secs = secsLeft % 60;
-                const yesCents = Math.round(mkt.yesPrice * 100);
-                const noCents = 100 - yesCents;
-
-                return (
-                  <Link
-                    key={mkt.seriesId}
-                    href={`/markets?m=${mkt.seriesId}`}
-                    aria-label={`${mkt.config.title}, Yes ${yesCents} cents, No ${noCents} cents`}
-                    className="volt-card-hover flex flex-col justify-between p-5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="rounded-lg px-2.5 py-1 font-extrabold"
-                            style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-                          >
-                            {mkt.config.symbol} • {mkt.config.timeframe}
-                          </span>
-                          <span
-                            className="rounded-lg px-2 py-1 font-semibold"
-                            style={{
-                              backgroundColor: "var(--bg-elevated)",
-                              color: "var(--text-secondary)",
-                            }}
-                          >
-                            Up to {mkt.config.maxLeverage}x
-                          </span>
-                        </div>
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
+              <div className="lg:col-span-8">
+                <h1
+                  id="hero-heading"
+                  className="text-[clamp(2.5rem,5.2vw,4.25rem)] font-medium leading-[1.05] tracking-[-0.035em]"
+                >
+                  <span className="text-[var(--text-primary)]">Trade event outcomes on </span>
+                  <span className="inline-flex flex-wrap items-center gap-1.5 align-middle mx-1">
+                    {HERO_ASSETS.map((a) => (
+                      <span
+                        key={a.symbol}
+                        className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 sm:px-3 font-mono text-[11px] sm:text-xs font-medium tracking-normal text-[var(--text-primary)] align-middle"
+                      >
                         <span
-                          className="flex items-center gap-1 font-mono font-semibold tabular-nums shrink-0"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          <Clock className="h-3.5 w-3.5" />
-                          {mins}m {String(secs).padStart(2, "0")}s
-                        </span>
-                      </div>
-
-                      <h3 className="mt-3.5 text-base font-bold">{mkt.config.title}</h3>
-                      <div
-                        className="mt-1 flex items-center justify-between gap-2 text-xs tabular-nums"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        <span>
-                          Strike:{" "}
-                          <strong className="font-mono">
-                            ${mkt.strikePrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </strong>
-                        </span>
-                        <span>
-                          Live:{" "}
-                          <strong className="font-mono">
-                            ${spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Clean Dual Outcome Bar */}
-                    <div className="mt-5 space-y-2.5">
-                      <div
-                        className="h-2 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: "var(--bg-muted)" }}
-                      >
-                        <div
-                          className="h-full transition-all duration-300"
-                          style={{ width: `${yesCents}%`, backgroundColor: "var(--yes-color)" }}
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: a.accent }}
                         />
-                      </div>
+                        {a.symbol}
+                      </span>
+                    ))}
+                  </span>{" "}
+                  <span className="text-[var(--text-secondary)]">
+                    with capped max loss and 50x perps.
+                  </span>
+                </h1>
+              </div>
 
-                      <div className="grid grid-cols-2 gap-2.5 text-xs font-extrabold tabular-nums">
-                        <div
-                          className="rounded-xl py-2.5 text-center"
-                          style={{ backgroundColor: "var(--yes-soft)", color: "var(--yes-color)" }}
-                        >
-                          Yes {yesCents}¢
+              <div className="space-y-5 lg:col-span-4 lg:text-right">
+                <p className="text-[15px] leading-[1.55] text-[var(--text-secondary)]">
+                  Short-horizon 5m/15m/1h crypto rounds, zero-liquidation IPO &amp; catalyst
+                  contracts, and 50x perpetuals — backed by 0% maker fees and 2-hour on-chain
+                  Merkle verification.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+                  <Link href="/markets" className="w-full sm:w-auto">
+                    <Button variant="primary" size="lg" fullWidth>
+                      Start Trading <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
+                    </Button>
+                  </Link>
+                  <Link href="/perps" className="w-full sm:w-auto">
+                    <Button variant="secondary" size="lg" fullWidth>
+                      Explore Perps
+                    </Button>
+                  </Link>
+                </div>
+
+                {!isAuthenticated && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(true)}
+                      className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline underline-offset-4 transition-colors cursor-pointer"
+                    >
+                      Or sign in with Gmail embedded Solana wallet →
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Three-Column Architectural Showcase Cards */}
+        <section
+          aria-label="Core protocol primitives"
+          className="editorial-divider px-5 py-12 sm:px-10 sm:py-16 lg:px-12"
+        >
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {/* Card 1: PICK THE MOMENT */}
+            <Card padding="lg" interactive className="flex flex-col justify-between gap-8">
+              <div className="space-y-3">
+                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  01 · PICK THE MOMENT
+                </div>
+                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+                  5m, 15m &amp; 1h crypto rounds plus IPO catalysts.
+                </h2>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  Dynamic Gaussian pm-AMM pricing keeps spreads tight until expiry with arb-safe
+                  early cash-out anytime.
+                </p>
+              </div>
+
+              {/* Minimal Micro-UI Preview */}
+              <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 space-y-3">
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="font-mono font-medium text-[var(--text-primary)]">
+                    BTC · 15M
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {["5m", "15m", "1h"].map((tf) => (
+                      <span
+                        key={tf}
+                        className={[
+                          "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                          tf === "15m"
+                            ? "bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-color)]"
+                            : "text-[var(--text-muted)]",
+                        ].join(" ")}
+                      >
+                        {tf}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex justify-between font-mono text-[11px] tabular-nums">
+                    <span className="text-[var(--yes-color)]">YES 62¢</span>
+                    <span className="text-[var(--no-color)]">NO 38¢</span>
+                  </div>
+                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                    <div className="w-[62%] bg-[var(--yes-color)]" />
+                    <div className="w-[38%] bg-[var(--no-color)]" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-[var(--text-muted)]">0% Maker CLOB</span>
+                <Link
+                  href="/markets"
+                  aria-label="Open Prediction Markets"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                </Link>
+              </div>
+            </Card>
+
+            {/* Card 2: NO LIQUIDATION */}
+            <Card padding="lg" interactive className="flex flex-col justify-between gap-8">
+              <div className="space-y-3">
+                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  02 · NO LIQUIDATION
+                </div>
+                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+                  Max loss capped strictly at posted collateral.
+                </h2>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  Hold through earnings gaps and sudden wicks without mid-event stop-outs, or pair
+                  50x perps with a 1-click Voltz Shield hedge.
+                </p>
+              </div>
+
+              {/* Minimal Micro-UI Preview */}
+              <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5 text-xs tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-muted)]">NVDA Earnings Catalyst</span>
+                  <Badge variant="yes">ZERO-LIQ</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="rounded-md bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-2">
+                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Max Loss
+                    </div>
+                    <div className="mt-0.5 font-mono text-sm font-medium text-[var(--text-primary)]">
+                      $50.00
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-2">
+                    <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Liq. Price
+                    </div>
+                    <div className="mt-0.5 font-mono text-sm font-medium text-[var(--yes-color)]">
+                      None
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-[var(--text-muted)]">1-Click Voltz Shield</span>
+                <Link
+                  href="/perps"
+                  aria-label="Open Perpetual Futures and Voltz Shield"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                </Link>
+              </div>
+            </Card>
+
+            {/* Card 3: SETTLES ITSELF — Signature Tilted Warm-Ivory Receipt */}
+            <Card padding="lg" interactive className="flex flex-col justify-between gap-8">
+              <div className="space-y-3">
+                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  03 · SETTLES ITSELF
+                </div>
+                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
+                  Deterministic USDC payouts &amp; 24h dispute safety.
+                </h2>
+                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+                  Every market publishes its oracle source, UTC close time, 100% invalid-refund
+                  guarantee, and 2-hour Merkle inclusion proof.
+                </p>
+              </div>
+
+              {/* Signature Tilted Warm-Ivory Auto-Settlement Receipt */}
+              <div className="py-1 px-1">
+                <div className="-rotate-1 rounded-xl bg-[var(--receipt-bg)] text-[var(--receipt-fg)] p-4 shadow-[0_24px_64px_rgba(0,0,0,0.45)] space-y-2.5 tabular-nums">
+                  <div className="flex items-center justify-between text-[11px] font-medium opacity-70">
+                    <span className="uppercase tracking-[0.1em]">Auto-Settlement Receipt</span>
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
+                  </div>
+                  <div className="font-mono text-2xl font-semibold tracking-[-0.03em]">
+                    +83.20 USDC
+                  </div>
+                  <div className="flex items-center justify-between border-t border-current/15 pt-2 text-[11px] font-mono opacity-80">
+                    <span>Settled · Max loss $50.00</span>
+                    <span>Merkle ✓</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-[var(--text-muted)]">Verify 2h Proofs</span>
+                <Link
+                  href="/docs#match-verifier"
+                  aria-label="Open 2h Merkle Match Verifier"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.6} />
+                </Link>
+              </div>
+            </Card>
+          </div>
+        </section>
+
+        {/* 3. Horizontal Infrastructure Rail */}
+        <section aria-label="Protocol infrastructure" className="editorial-divider">
+          <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:grid-cols-5 divide-[var(--border-hairline)] sm:divide-x">
+            <div className="col-span-2 sm:col-span-1 flex items-center px-5 py-4 sm:px-6 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              Built on
+            </div>
+            {INFRA_PARTNERS.map((p) => (
+              <div key={p.name} className="px-5 py-4 sm:px-6">
+                <div className="text-sm font-medium text-[var(--text-primary)]">{p.name}</div>
+                <div className="mt-0.5 text-xs text-[var(--text-muted)]">{p.detail}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 4. Editorial 3-Column Metrics Strip */}
+        <section aria-label="Protocol metrics" className="editorial-divider">
+          <div className="grid grid-cols-1 divide-y md:divide-y-0 md:grid-cols-3 divide-[var(--border-hairline)] md:divide-x">
+            {[
+              {
+                kicker: "UNIFIED VAULT TVL",
+                value: `$${state.lpVault.tvlUsd.toLocaleString(undefined, {
+                  maximumFractionDigits: 0,
+                })}`,
+                caption: "Single share-accounted pool backing predictions & 50x perps.",
+              },
+              {
+                kicker: "OPEN COLLATERAL YIELD",
+                value: `${state.feeConfig.collateralYieldApyPct.toFixed(2)}%`,
+                caption: "Live APY accrued every second + 0.00% maker limit fees.",
+              },
+              {
+                kicker: "SOLANA EXECUTION",
+                value: `~${state.solana.avgConfirmMs}ms`,
+                caption: `Est. $${state.solana.estimatedTxFeeUsd} network fee · 2h on-chain Merkle roots.`,
+              },
+            ].map((stat) => (
+              <div key={stat.kicker} className="px-5 py-10 sm:px-10 lg:px-12 space-y-2">
+                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  {stat.kicker}
+                </div>
+                <div className="font-mono text-[clamp(2.25rem,4vw,3.25rem)] font-medium leading-[1.05] tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+                  {stat.value}
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {stat.caption}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 5. Live Prediction Markets Snapshot Grid */}
+        <section
+          aria-labelledby="live-markets-heading"
+          className="editorial-divider px-5 py-12 sm:px-10 sm:py-16 lg:px-12 space-y-8"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                LIVE ORDERBOOK &amp; PM-AMM
+              </div>
+              <h2
+                id="live-markets-heading"
+                className="text-[clamp(1.75rem,3.2vw,2.4rem)] font-medium leading-[1.12] tracking-[-0.03em]"
+              >
+                <span className="text-[var(--text-primary)]">Active 5m, 15m &amp; 1h rounds. </span>
+                <span className="text-[var(--text-secondary)]">Deterministic settlement.</span>
+              </h2>
+            </div>
+
+            <Link href="/markets">
+              <Button variant="secondary" size="md">
+                View All Markets <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {featuredMarkets.length === 0
+              ? Array.from({ length: 6 }).map((_, idx) => <SkeletonCard key={idx} lines={3} />)
+              : featuredMarkets.map((mkt) => {
+                  const spot = state.oracles[mkt.config.symbol].price;
+                  const secsLeft =
+                    nowMs !== null
+                      ? Math.max(0, Math.floor((mkt.expiryMs - nowMs) / 1000))
+                      : null;
+                  const mins = secsLeft !== null ? Math.floor(secsLeft / 60) : 0;
+                  const secs = secsLeft !== null ? secsLeft % 60 : 0;
+                  const yesCents = Math.round(mkt.yesPrice * 100);
+                  const noCents = 100 - yesCents;
+
+                  return (
+                    <Link
+                      key={mkt.seriesId}
+                      href={`/markets?m=${mkt.seriesId}`}
+                      aria-label={`${mkt.config.title}, Yes ${yesCents} cents, No ${noCents} cents`}
+                      className="block group"
+                    >
+                      <Card
+                        padding="md"
+                        interactive
+                        className="flex h-full flex-col justify-between gap-5"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant="ivory">
+                                {mkt.config.symbol} · {mkt.config.timeframe}
+                              </Badge>
+                              <Badge variant="default">Up to {mkt.config.maxLeverage}x</Badge>
+                            </div>
+                            <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
+                              <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
+                              {secsLeft !== null
+                                ? `${mins}m ${String(secs).padStart(2, "0")}s`
+                                : "--m --s"}
+                            </span>
+                          </div>
+
+                          <h3 className="text-[15px] font-medium leading-snug text-[var(--text-primary)] group-hover:underline underline-offset-4">
+                            {mkt.config.title}
+                          </h3>
+
+                          <div className="flex items-center justify-between gap-2 font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                            <span>
+                              Strike{" "}
+                              <strong className="text-[var(--text-primary)]">
+                                ${mkt.strikePrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </strong>
+                            </span>
+                            <span>
+                              Live{" "}
+                              <strong className="text-[var(--text-primary)]">
+                                ${spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                              </strong>
+                            </span>
+                          </div>
                         </div>
-                        <div
-                          className="rounded-xl py-2.5 text-center"
-                          style={{ backgroundColor: "var(--no-soft)", color: "var(--no-color)" }}
-                        >
-                          No {noCents}¢
+
+                        <div className="space-y-2.5">
+                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                            <div
+                              className="h-full transition-all duration-300 bg-[var(--yes-color)]"
+                              style={{ width: `${yesCents}%` }}
+                            />
+                            <div
+                              className="h-full transition-all duration-300 bg-[var(--no-color)]"
+                              style={{ width: `${noCents}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 font-mono text-xs font-medium tabular-nums">
+                            <div className="rounded-lg bg-[var(--yes-bg)] border border-[var(--yes-color)]/20 py-2 text-center text-[var(--yes-color)]">
+                              YES {yesCents}¢
+                            </div>
+                            <div className="rounded-lg bg-[var(--no-bg)] border border-[var(--no-color)]/20 py-2 text-center text-[var(--no-color)]">
+                              NO {noCents}¢
+                            </div>
+                          </div>
                         </div>
+                      </Card>
+                    </Link>
+                  );
+                })}
+          </div>
+        </section>
+
+        {/* 6. Perpetual Futures Preview Strip */}
+        <section
+          aria-labelledby="perps-preview-heading"
+          className="editorial-divider px-5 py-12 sm:px-10 sm:py-16 lg:px-12 space-y-8"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                PERPETUAL FUTURES · UP TO 50X
+              </div>
+              <h2
+                id="perps-preview-heading"
+                className="text-[clamp(1.75rem,3.2vw,2.4rem)] font-medium leading-[1.12] tracking-[-0.03em]"
+              >
+                <span className="text-[var(--text-primary)]">SOL, BTC &amp; ETH perps. </span>
+                <span className="text-[var(--text-secondary)]">Pair with Voltz Shield.</span>
+              </h2>
+            </div>
+
+            <Link href="/perps">
+              <Button variant="secondary" size="md">
+                Open Perps Terminal <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {state.perpMarkets.map((pm) => {
+              const up = pm.change24hPct >= 0;
+              return (
+                <Link key={pm.marketId} href={`/perps?m=${pm.marketId}`} className="block group">
+                  <Card
+                    padding="md"
+                    interactive
+                    className="flex items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                          {pm.marketId}
+                        </span>
+                        <Badge variant="default">50x</Badge>
+                      </div>
+                      <div className="font-mono text-2xl font-medium tracking-[-0.02em] text-[var(--text-primary)] tabular-nums">
+                        $
+                        {pm.markPrice.toLocaleString(undefined, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </div>
+                      <div className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                        24h Vol ${(pm.volume24hUsd / 1_000_000).toFixed(1)}M · Funding{" "}
+                        {pm.fundingRateHourlyPct >= 0 ? "+" : ""}
+                        {pm.fundingRateHourlyPct}%/h
                       </div>
                     </div>
-                  </Link>
-                );
-              })}
-        </div>
-      </section>
 
-      {/* Clean Perpetual Futures Preview Section */}
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight">
-              Perpetual Futures (Up to 50x)
-            </h2>
-            <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-              Deep liquidity on SOL, BTC, and ETH with 0% Maker fees and automated TP/SL
-            </p>
+                    <div className="flex flex-col items-end justify-between gap-3 shrink-0">
+                      <Badge variant={up ? "yes" : "no"}>
+                        {up ? "+" : ""}
+                        {pm.change24hPct.toFixed(2)}%
+                      </Badge>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
+                        <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        Trade →
+                      </span>
+                    </div>
+                  </Card>
+                </Link>
+              );
+            })}
           </div>
-          <Link href="/perps" className="inline-flex items-center gap-1.5 text-sm font-bold hover:underline">
-            Open Perps Terminal <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {state.perpMarkets.map((pm) => {
-            const up = pm.change24hPct >= 0;
-            return (
-              <Link
-                key={pm.marketId}
-                href={`/perps?m=${pm.marketId}`}
-                className="volt-card-hover flex items-center justify-between p-5"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-extrabold">{pm.marketId}</span>
-                    <span
-                      className="rounded-md px-2 py-0.5 text-[11px] font-bold"
-                      style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-                    >
-                      50x
-                    </span>
-                  </div>
-                  <div className="mt-1.5 font-mono text-2xl font-extrabold">
-                    ${pm.markPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                  <div className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-                    24h Vol ${(pm.volume24hUsd / 1_000_000).toFixed(1)}M • Funding {pm.fundingRateHourlyPct >= 0 ? "+" : ""}
-                    {pm.fundingRateHourlyPct}%/1h
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <span
-                    className="inline-block rounded-lg px-2.5 py-1 font-mono text-xs font-bold"
-                    style={{
-                      backgroundColor: up ? "var(--yes-soft)" : "var(--no-soft)",
-                      color: up ? "var(--yes-color)" : "var(--no-color)",
-                    }}
-                  >
-                    {up ? "+" : ""}
-                    {pm.change24hPct.toFixed(2)}%
-                  </span>
-                  <div className="mt-3 text-xs font-bold underline">Trade →</div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Simple 3-Card Architecture Value Prop */}
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        <div className="volt-card p-6 space-y-2.5">
-          <div
-            className="flex h-10 w-10 items-center justify-center rounded-xl"
-            style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-          >
-            <TrendingUp className="h-5 w-5" />
-          </div>
-          <h3 className="text-base font-extrabold">Voltz Boost + Early Exit</h3>
-          <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Trade 1x with zero liquidation risk, or apply 2x–10x Boost on 5m, 15m, and 1h outcomes and cash out early anytime before resolution.
-          </p>
-        </div>
-
-        <div className="volt-card p-6 space-y-2.5">
-          <div
-            className="flex h-10 w-10 items-center justify-center rounded-xl"
-            style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-          >
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <h3 className="text-base font-extrabold">Boundary-Safe Fees &amp; Yield</h3>
-          <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Makers pay 0.00% and earn rebates. Takers pay boundary-safe <code className="font-mono">min(p, 1-p)</code> fees, while open collateral earns 6.80% APY.
-          </p>
-        </div>
-
-        <div className="volt-card p-6 space-y-2.5">
-          <div
-            className="flex h-10 w-10 items-center justify-center rounded-xl"
-            style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-          >
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <h3 className="text-base font-extrabold">Gmail Login + Solana Speed</h3>
-          <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Sign in with Google/Email in one click (powered by Privy embedded Solana keys) or connect Phantom &amp; Solflare directly.
-          </p>
-        </div>
-      </section>
-
-      {/* Clean Footer */}
-      <footer
-        className="flex flex-wrap items-center justify-between gap-4 border-t pt-6 pb-8 text-xs"
-        style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
-      >
-        <div className="flex items-center gap-2 font-semibold">
-          <span>VOLTZ.</span>
-          <span>•</span>
-          <span>Solana Perps &amp; Prediction Markets Hackathon</span>
-        </div>
-        <div className="flex items-center gap-5 font-semibold">
-          <Link href="/docs" className="inline-flex items-center gap-1 hover:underline">
-            <BookOpen className="h-3.5 w-3.5" /> Documentation
-          </Link>
-          <a
-            href={`https://solscan.io/account/${state.solana.programId}?cluster=${state.solana.cluster}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-mono hover:underline"
-          >
-            Program: {state.solana.programId.slice(0, 6)}...{state.solana.programId.slice(-4)}
-          </a>
-        </div>
-      </footer>
+        </section>
+      </div>
     </div>
   );
 }
