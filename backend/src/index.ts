@@ -8,6 +8,7 @@ import { PythOracleService } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
 import { AccountMode, HttpStatusError, PersistedSnapshot, VoltEngine } from "./engine";
 import { NeonStateStore } from "./db";
+import { createV2FeaturesRouter } from "./routes/v2Features";
 import {
   createIpRateLimitMiddleware,
   issueSessionToken,
@@ -333,6 +334,9 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
       handleRouteError(res, e);
     }
   });
+
+  // v2 Features: IPO/Hackathon/Catalyst Catalog, Dispute/Refund, 2h Match Verifier, Voltz Shield
+  app.use("/api/v2", createV2FeaturesRouter(engine, onMutate));
 
   // Admin Emergency Kill Switch (`P3`)
   app.post("/api/admin/pause", (req: Request, res: Response) => {
