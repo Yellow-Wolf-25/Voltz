@@ -66,8 +66,11 @@ function makePerpBook(mid: number, sym: AssetSymbol) {
   return { asks: asks.reverse(), bids };
 }
 
+// Deterministic epoch for initial SSR/hydration parity; live client ticks overwrite immediately.
+const INITIAL_FALLBACK_EPOCH_MS = 1767225600000;
+
 export function createInitialFallbackState(wallet: string): FullPlatformState {
-  const now = Date.now();
+  const now = INITIAL_FALLBACK_EPOCH_MS;
   const nowSec = Math.floor(now / 1000);
   const oracles: Record<AssetSymbol, OracleTick> = {
     SOL: { symbol: "SOL", feedId: `0x${PYTH_IDS.SOL.id}`, price: 72.01, conf: 0.02, confBps: 2, publishTime: nowSec, prevPrice: 71.95, change24hPct: 2.84, source: "pyth-hermes-live" },
