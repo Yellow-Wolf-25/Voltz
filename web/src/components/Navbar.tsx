@@ -222,7 +222,7 @@ export function Navbar() {
               >
                 <span className="font-mono">
                   $
-                  {balance.toLocaleString(undefined, {
+                  {balance.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
@@ -242,7 +242,7 @@ export function Navbar() {
               >
                 <span className="font-mono">
                   $
-                  {balance.toLocaleString(undefined, {
+                  {balance.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
@@ -351,7 +351,7 @@ export function Navbar() {
                 </span>
                 <strong className="font-mono text-sm text-[var(--text-primary)]">
                   $
-                  {balance.toLocaleString(undefined, {
+                  {balance.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}

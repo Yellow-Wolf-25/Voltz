@@ -316,7 +316,7 @@ export default function HomePage() {
             {[
               {
                 kicker: "UNIFIED VAULT TVL",
-                value: `$${state.lpVault.tvlUsd.toLocaleString(undefined, {
+                value: `$${state.lpVault.tvlUsd.toLocaleString("en-US", {
                   maximumFractionDigits: 0,
                 })}`,
                 caption: "Single share-accounted pool backing predictions & 50x perps.",
@@ -423,13 +423,13 @@ export default function HomePage() {
                             <span>
                               Strike{" "}
                               <strong className="text-[var(--text-primary)]">
-                                ${mkt.strikePrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                ${mkt.strikePrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                               </strong>
                             </span>
                             <span>
                               Live{" "}
                               <strong className="text-[var(--text-primary)]">
-                                ${spot.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                ${spot.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                               </strong>
                             </span>
                           </div>
@@ -508,7 +508,7 @@ export default function HomePage() {
                       </div>
                       <div className="font-mono text-2xl font-medium tracking-[-0.02em] text-[var(--text-primary)] tabular-nums">
                         $
-                        {pm.markPrice.toLocaleString(undefined, {
+                        {pm.markPrice.toLocaleString("en-US", {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}

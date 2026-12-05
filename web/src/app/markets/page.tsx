@@ -90,13 +90,13 @@ function MarketTerminalChart({
   const displayPrice = hovered
     ? chartType === "ODDS"
       ? `${(hovered.point.yesProb * 100).toFixed(1)}%`
-      : `$${hovered.point.spot.toLocaleString(undefined, {
+      : `$${hovered.point.spot.toLocaleString("en-US", {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })}`
     : chartType === "ODDS"
     ? `${(market.yesPrice * 100).toFixed(1)}%`
-    : `$${liveSpot.toLocaleString(undefined, {
+    : `$${liveSpot.toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;
@@ -123,19 +123,19 @@ function MarketTerminalChart({
           <span>
             Strike{" "}
             <strong className="text-[var(--text-primary)]">
-              ${market.strikePrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              ${market.strikePrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
             </strong>
           </span>
           <span>
             Vol{" "}
             <strong className="text-[var(--text-primary)]">
-              ${market.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              ${market.volumeUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
             </strong>
           </span>
           <span>
             L_eff{" "}
             <strong className="text-[var(--text-primary)]">
-              ${market.lEff.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+              ${market.lEff.toLocaleString("en-US", { maximumFractionDigits: 0 })}
             </strong>
           </span>
         </div>
