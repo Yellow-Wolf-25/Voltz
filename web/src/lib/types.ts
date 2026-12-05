@@ -294,3 +294,123 @@ export interface FullPlatformState {
     restingOrders: RestingLimitOrder[];
   } | null;
 }
+
+// ============================================================================
+// Voltz v2 Feature Types (Catalog Markets, Dispute Info, Commitments, Shield)
+// ============================================================================
+
+export type CatalogMarketCategory = "IPO" | "HACKATHON" | "CATALYST";
+
+export type CatalogMarketStatus =
+  | "OPEN"
+  | "DISPUTE_WINDOW"
+  | "RESOLVED"
+  | "INVALID_REFUND";
+
+export interface CatalogMarket {
+  id: string;
+  category: CatalogMarketCategory;
+  title: string;
+  subtitle: string;
+  ticker: string;
+  yesPrice: number;
+  noPrice: number;
+  volumeUsd: number;
+  liquidityUsd: number;
+  status: CatalogMarketStatus;
+  resolutionSource: string;
+  resolutionTime: string;
+  disputeWindowHours: number;
+  invalidRefundRule: string;
+  zeroLiquidation: boolean;
+  maxLossCapped: boolean;
+  autoSettleCurrency: "USDC";
+  ipoMeta?: {
+    company: string;
+    metricType: "VALUATION_BRACKET" | "LISTING_DATE" | "DAY1_CLOSE";
+    targetThreshold: string;
+  };
+  hackathonMeta?: {
+    eventName: string;
+    metricType: "SUBMISSIONS" | "TRACK_WINNER" | "PRIZE_POOL" | "MECHANISM";
+  };
+  catalystMeta?: {
+    underlyingTicker: string;
+    eventType: "EARNINGS" | "PROTOCOL_CATALYST";
+    thresholdLabel: string;
+    settlementWindowLabel: string;
+    impliedMovePct: number;
+  };
+}
+
+export interface CatalystPosition {
+  id: string;
+  wallet: string;
+  marketId: string;
+  marketTitle: string;
+  ticker: string;
+  side: "YES" | "NO";
+  collateralUsd: number;
+  maxLossUsd: number;
+  entryPrice: number;
+  shares: number;
+  maxPayoutUsd: number;
+  zeroLiquidation: true;
+  autoSettleCurrency: "USDC";
+  autoSettleAtIso: string;
+  status: "OPEN" | "SETTLED" | "REFUNDED";
+  openedAtMs: number;
+}
+
+export interface VoltzShieldPosition {
+  shieldId: string;
+  wallet: string;
+  perpMarketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
+  perpSide: "LONG" | "SHORT";
+  perpMarginUsd: number;
+  perpLeverage: number;
+  perpNotionalUsd: number;
+  perpEntryPrice: number;
+  perpPositionId: string | null;
+  shieldSeriesId: string;
+  shieldSide: "YES" | "NO";
+  shieldMarginUsd: number;
+  shieldPositionId: string | null;
+  totalMarginUsd: number;
+  protectedDownsideSummary: string;
+  openedAtMs: number;
+}
+
+export interface MerkleProofStep {
+  hash: string;
+  position: "left" | "right";
+}
+
+export interface MatchCommitmentBatch {
+  batchId: string;
+  merkleRoot: string;
+  matchCount: number;
+  totalVolumeUsd: number;
+  windowStartMs: number;
+  windowEndMs: number;
+  publishedAtMs: number;
+  onChainTxSig: string;
+  rawOrdersPruned: boolean;
+  retentionPolicy: string;
+  sampleMatchIds: string[];
+}
+
+export interface MatchVerificationResult {
+  ok: boolean;
+  verified: boolean;
+  batchId: string;
+  matchId: string | null;
+  merkleRoot: string;
+  leafHash: string;
+  computedRoot: string;
+  proofSteps: number;
+  rawOrdersPruned: boolean;
+  onChainTxSig: string;
+  error?: string;
+}
+
