@@ -1,61 +1,104 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   VOLTZ — Minimalist High-Contrast Design System
-   Palette: Electric Volt Neon Yellow (#E8FF00) + Pure Black / Crisp White
-   Supports seamless Dark Mode (default) and Light Mode via [data-theme]
+   VOLTZ — Production Editorial Design System (DESIGN.md)
+   Palette: Obsidian (#0A0A0B) + Warm Ivory (#F5F3EC) + Architectural Hairlines
+            + VOLTZ. Brand Dot (#E8FF00) + Sage / Emerald / Coral Semantic Tokens
+   Supports Dark Mode (default) and Warm Editorial Paper Light Mode via [data-theme]
    ========================================================================= */
 
 :root,
 [data-theme="dark"] {
-  --bg-page: #09090b;
-  --bg-surface: #111114;
-  --bg-elevated: #18181c;
-  --bg-muted: #202026;
-  --border-color: #26262e;
-  --border-strong: #383842;
-  --text-primary: #ffffff;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --bg-page: #0a0a0b;
+  --bg-surface: #111113;
+  --bg-elevated: #161619;
+  --bg-subtle: #1c1c20;
+  --bg-muted: #1c1c20;
 
-  /* Signature Neon Volt Yellow */
-  --volt: #e8ff00;
-  --volt-hover: #d8ef00;
-  --volt-ink: #09090b;
-  --volt-soft: rgba(232, 255, 0, 0.12);
-  --volt-border: rgba(232, 255, 0, 0.42);
-  --volt-text-accent: #e8ff00;
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
 
-  /* Clean Semantic Outcome Accents */
-  --yes-color: #16c784;
-  --yes-soft: rgba(22, 199, 132, 0.12);
-  --no-color: #ea3943;
-  --no-soft: rgba(234, 57, 67, 0.12);
+  --text-primary: #f5f3ec;
+  --text-secondary: #8e8e93;
+  --text-muted: #636369;
+
+  --cta-bg: #f5f3ec;
+  --cta-fg: #0a0a0b;
+  --cta-hover: #ffffff;
+
+  --brand-dot: #e8ff00;
+  --accent-sage: #9caf88;
+  --accent-sand: #ddd5c0;
+
+  --yes-color: #34d399;
+  --yes-bg: rgba(52, 211, 153, 0.1);
+  --yes-soft: rgba(52, 211, 153, 0.1);
+  --no-color: #f87171;
+  --no-bg: rgba(248, 113, 113, 0.1);
+  --no-soft: rgba(248, 113, 113, 0.1);
+  --warn-color: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.1);
+
+  --receipt-bg: #f5f3ec;
+  --receipt-fg: #0a0a0b;
+
+  /* Backward-compatible semantic aliases mapped to editorial tokens */
+  --volt: #f5f3ec;
+  --volt-hover: #ffffff;
+  --volt-ink: #0a0a0b;
+  --volt-soft: rgba(156, 175, 136, 0.12);
+  --volt-border: rgba(245, 243, 236, 0.28);
+  --volt-text-accent: #f5f3ec;
 }
 
 [data-theme="light"] {
-  --bg-page: #f7f7f8;
+  --bg-page: #f6f5f0;
   --bg-surface: #ffffff;
-  --bg-elevated: #f1f1f4;
-  --bg-muted: #e6e6eb;
-  --border-color: #e2e2e8;
-  --border-strong: #c8c8d2;
-  --text-primary: #09090b;
+  --bg-elevated: #efede6;
+  --bg-subtle: #e5e2d9;
+  --bg-muted: #e5e2d9;
+
+  --border-hairline: rgba(10, 10, 11, 0.07);
+  --border-color: rgba(10, 10, 11, 0.12);
+  --border-strong: rgba(10, 10, 11, 0.24);
+
+  --text-primary: #0a0a0b;
   --text-secondary: #52525b;
   --text-muted: #71717a;
 
-  /* Neon Volt Yellow stays punchy on Light Mode with #09090B ink! */
-  --volt: #e8ff00;
-  --volt-hover: #d6ec00;
-  --volt-ink: #09090b;
-  --volt-soft: rgba(215, 238, 0, 0.25);
-  --volt-border: #b8cc00;
-  --volt-text-accent: #09090b;
+  --cta-bg: #0a0a0b;
+  --cta-fg: #f5f3ec;
+  --cta-hover: #1c1c20;
 
-  --yes-color: #0d9f68;
-  --yes-soft: rgba(13, 159, 104, 0.11);
+  --brand-dot: #e8ff00;
+  --accent-sage: #5c7049;
+  --accent-sand: #9a8f74;
+
+  --yes-color: #059669;
+  --yes-bg: rgba(5, 150, 105, 0.1);
+  --yes-soft: rgba(5, 150, 105, 0.1);
   --no-color: #dc2626;
+  --no-bg: rgba(220, 38, 38, 0.1);
   --no-soft: rgba(220, 38, 38, 0.1);
+  --warn-color: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.1);
+
+  --receipt-bg: #0a0a0b;
+  --receipt-fg: #f5f3ec;
+
+  /* Backward-compatible semantic aliases */
+  --volt: #0a0a0b;
+  --volt-hover: #1c1c20;
+  --volt-ink: #f5f3ec;
+  --volt-soft: rgba(92, 112, 73, 0.12);
+  --volt-border: rgba(10, 10, 11, 0.28);
+  --volt-text-accent: #0a0a0b;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 html {
@@ -66,14 +109,16 @@ html {
 body {
   background-color: var(--bg-page);
   color: var(--text-primary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
-  transition: background-color 160ms ease, color 160ms ease;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   overflow-x: clip;
 }
 
 /* Accessible keyboard focus ring across dark & light modes */
 :where(a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid var(--volt-text-accent);
+  outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
 
@@ -83,63 +128,88 @@ body {
   top: -100px;
   left: 16px;
   z-index: 100;
-  background-color: var(--volt);
-  color: var(--volt-ink);
-  font-weight: 800;
+  background-color: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: 600;
   font-size: 13px;
   padding: 10px 16px;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  transition: top 140ms ease;
+  border-radius: 8px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  transition: top 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .skip-to-content:focus {
   top: 16px;
 }
 
-/* Voltz crisp reusable utility classes */
+/* Editorial architectural utilities */
+.editorial-rail {
+  border-left: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+}
+
+.editorial-divider {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.bg-halftone-grid {
+  background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Core surface & button utilities (aligned with DESIGN.md) */
 .volt-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 16px;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .volt-card-hover {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 16px;
-  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .volt-card-hover:hover {
   border-color: var(--border-strong);
-  transform: translateY(-1px);
 }
 
 .volt-btn {
-  background-color: var(--volt);
-  color: var(--volt-ink);
-  font-weight: 700;
-  border-radius: 12px;
-  transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
+  background-color: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: 600;
+  border-radius: 8px;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
   cursor: pointer;
 }
 .volt-btn:hover:not(:disabled) {
-  background-color: var(--volt-hover);
+  background-color: var(--cta-hover);
 }
 .volt-btn:active:not(:disabled) {
   transform: scale(0.99);
 }
 .volt-btn:disabled {
   cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .volt-input {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  border-radius: 8px;
+  transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .volt-input:focus {
-  border-color: var(--volt-border);
+  border-color: var(--border-strong);
   outline: none;
 }
 
@@ -161,8 +231,8 @@ body {
 }
 
 .volt-skeleton {
-  background-color: var(--bg-muted);
-  border-radius: 12px;
+  background-color: var(--bg-subtle);
+  border-radius: 8px;
   animation: volt-shimmer 1.5s ease-in-out infinite;
 }
 
@@ -172,9 +242,6 @@ body {
   }
   .volt-skeleton {
     animation: none;
-  }
-  .volt-card-hover:hover {
-    transform: none;
   }
 }
 
@@ -195,9 +262,9 @@ body {
   background-color: var(--bg-elevated) !important;
   color: var(--text-primary) !important;
   border: 1px solid var(--border-color) !important;
-  border-radius: 12px !important;
-  height: 38px !important;
+  border-radius: 8px !important;
+  height: 36px !important;
   padding: 0 14px !important;
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
 }
