@@ -1,20 +1,38 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownToLine,
   ArrowRight,
   ArrowUpFromLine,
-  Award,
-  Coins,
+  Check,
   Copy,
   Gift,
   Layers,
   Lock,
   ShieldCheck,
+  Trophy,
 } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Input,
+  SkeletonTable,
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Tabs,
+} from "@/components/ui";
+
+type PortfolioTab = "predictions" | "perps" | "orders" | "vault" | "leaderboard";
 
 export default function PortfolioPage() {
   const {
@@ -33,27 +51,63 @@ export default function PortfolioPage() {
     refreshState,
   } = useVolt();
 
+  const [activeTab, setActiveTab] = useState<PortfolioTab>("predictions");
   const [lpAmount, setLpAmount] = useState("100");
+  const [lpError, setLpError] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState("VOLTZ");
   const [lpBusy, setLpBusy] = useState<"DEPOSIT" | "WITHDRAW" | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const acc = state.user?.account;
   const predPositions = state.user?.positions || [];
   const perpPositions = state.user?.perpPositions || [];
   const restingOrders = state.user?.restingOrders || [];
 
-  function copyText(text: string, label: string) {
+  const metrics = useMemo(() => {
+    const available = acc?.balanceUsd ?? 0;
+    const openPredMargin = predPositions
+      .filter((p) => !p.settled)
+      .reduce((sum, p) => sum + p.marginUsd, 0);
+    const openPerpMargin = perpPositions
+      .filter((p) => !p.closed)
+      .reduce((sum, p) => sum + p.marginUsd, 0);
+    const unrealizedPerpPnl = perpPositions
+      .filter((p) => !p.closed)
+      .reduce((sum, p) => sum + p.unrealizedPnlUsd, 0);
+    const lpStake = state.lpVault.userLpDepositUsd || 0;
+    const totalEquity = available + openPredMargin + openPerpMargin + unrealizedPerpPnl + lpStake;
+    const activeExposure = openPredMargin + openPerpMargin;
+    const activeCount =
+      predPositions.filter((p) => !p.settled).length +
+      perpPositions.filter((p) => !p.closed).length;
+    const rankEntry = state.leaderboard.find((r) => r.wallet === activeWallet);
+    return {
+      available,
+      totalEquity,
+      activeExposure,
+      unrealizedPerpPnl,
+      activeCount,
+      lpStake,
+      rank: rankEntry?.rank ?? null,
+    };
+  }, [acc, predPositions, perpPositions, state.lpVault.userLpDepositUsd, state.leaderboard, activeWallet]);
+
+  function copyText(text: string, label: string, key: string) {
     void navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
     showToast("ok", `${label} copied to clipboard`);
   }
 
   async function handleDepositLp() {
     const amt = Number(lpAmount);
     if (!Number.isFinite(amt) || amt < 10) {
+      setLpError("Minimum LP vault deposit is $10.00");
       showToast("err", "Minimum LP vault deposit is $10.00");
       return;
     }
+    setLpError(null);
     setLpBusy("DEPOSIT");
     try {
       if (backendLive) {
@@ -63,7 +117,7 @@ export default function PortfolioPage() {
           return;
         }
         await refreshState();
-        showToast("ok", `Minted LP shares for $${amt.toFixed(2)} in ${activeMode} Vault!`);
+        showToast("ok", `Minted LP shares for $${amt.toFixed(2)} in ${activeMode} Vault`);
       } else {
         setState((prev) => ({
           ...prev,
@@ -73,7 +127,7 @@ export default function PortfolioPage() {
             userLpDepositUsd: prev.lpVault.userLpDepositUsd + amt,
           },
         }));
-        showToast("ok", `Deposited $${amt.toFixed(2)} into Unified Vault!`);
+        showToast("ok", `Deposited $${amt.toFixed(2)} into Unified Vault`);
       }
     } catch (e) {
       showToast("err", (e as Error).message);
@@ -85,9 +139,11 @@ export default function PortfolioPage() {
   async function handleWithdrawLp() {
     const amt = Number(lpAmount);
     if (!Number.isFinite(amt) || amt < 1) {
+      setLpError("Minimum LP vault withdrawal is $1.00");
       showToast("err", "Minimum LP vault withdrawal is $1.00");
       return;
     }
+    setLpError(null);
     setLpBusy("WITHDRAW");
     try {
       if (backendLive) {
@@ -99,12 +155,9 @@ export default function PortfolioPage() {
           return;
         }
         await refreshState();
-        showToast(
-          "ok",
-          `Withdrew $${(json.withdrawnUsd ?? amt).toFixed(2)} from Unified Vault!`
-        );
+        showToast("ok", `Withdrew $${(json.withdrawnUsd ?? amt).toFixed(2)} from Unified Vault`);
       } else {
-        showToast("ok", `Withdrew $${amt.toFixed(2)} from Unified Vault!`);
+        showToast("ok", `Withdrew $${amt.toFixed(2)} from Unified Vault`);
       }
     } catch (e) {
       showToast("err", (e as Error).message);
@@ -130,10 +183,10 @@ export default function PortfolioPage() {
         await refreshState();
         showToast(
           "ok",
-          `Invite '${trimmed.toUpperCase()}' active — 10% taker fee discount unlocked!`
+          `Invite '${trimmed.toUpperCase()}' active — 10% taker fee discount unlocked`
         );
       } else {
-        showToast("ok", `Invite '${trimmed.toUpperCase()}' applied!`);
+        showToast("ok", `Invite '${trimmed.toUpperCase()}' applied`);
       }
     } catch (e) {
       showToast("err", (e as Error).message);
@@ -142,408 +195,745 @@ export default function PortfolioPage() {
     }
   }
 
+  const walletLabel = activeWallet
+    ? `${activeWallet.slice(0, 6)}...${activeWallet.slice(-6)}`
+    : "Not Connected";
+  const ownCode = acc?.ownReferralCode || "VOLT";
+
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold tracking-tight">Portfolio, Custody &amp; Vault</h1>
-          <div
-            className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <span>
-                Wallet:{" "}
-                <strong style={{ color: "var(--text-primary)" }}>
-                  {activeWallet.slice(0, 6)}...{activeWallet.slice(-6)}
-                </strong>
-              </span>
-              <button
-                type="button"
-                aria-label="Copy wallet address"
-                onClick={() => copyText(activeWallet, "Wallet address")}
-                className="inline-flex items-center rounded-md px-1.5 py-0.5 transition cursor-pointer hover:opacity-80"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-color)",
-                }}
-              >
-                <Copy className="h-3 w-3" />
-              </button>
-            </span>
-            <span aria-hidden="true">•</span>
-            <span className="tabular-nums">
-              On-Chain Devnet SOL: <strong>{walletSolBalance.toFixed(3)} SOL</strong>
-            </span>
+    <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      {/* Editorial Account & Custody Header */}
+      <header className="flex flex-col gap-5 border-b border-[var(--border-hairline)] pb-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-2.5">
+          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            Custody &amp; Account Ledger
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.03em] leading-tight">
+            <span className="text-[var(--text-primary)]">Portfolio &amp; </span>
+            <span className="text-[var(--text-secondary)]">Vault Custody</span>
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => activeWallet && copyText(activeWallet, "Wallet address", "wallet")}
+              aria-label="Copy wallet address"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 py-1 font-mono text-[11px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              <span>{walletLabel}</span>
+              {copiedKey === "wallet" ? (
+                <Check className="h-3 w-3 text-[var(--yes-color)]" strokeWidth={1.8} />
+              ) : (
+                <Copy className="h-3 w-3 text-[var(--text-muted)]" strokeWidth={1.6} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => copyText(ownCode, "Referral code", "ref")}
+              aria-label="Copy referral code"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 py-1 font-mono text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <span>Code: {ownCode}</span>
+              {copiedKey === "ref" ? (
+                <Check className="h-3 w-3 text-[var(--yes-color)]" strokeWidth={1.8} />
+              ) : (
+                <Copy className="h-3 w-3 text-[var(--text-muted)]" strokeWidth={1.6} />
+              )}
+            </button>
+
+            <Badge variant="default">
+              Devnet SOL: <span className="font-mono text-[var(--text-primary)]">{walletSolBalance.toFixed(3)}</span>
+            </Badge>
           </div>
         </div>
 
-        {/* Mode & Custody Action Bar */}
+        {/* Mode & Custody Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant={activeMode === "DEVNET_LIVE" ? "primary" : "secondary"}
             aria-pressed={activeMode === "DEVNET_LIVE"}
             onClick={() => void switchMode("DEVNET_LIVE")}
-            className="rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer"
-            style={
-              activeMode === "DEVNET_LIVE"
-                ? { backgroundColor: "var(--volt)", color: "#09090B" }
-                : {
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-color)",
-                  }
-            }
           >
-            Real Devnet Mode
-          </button>
-
-          <button
-            type="button"
+            Real Devnet
+          </Button>
+          <Button
+            size="sm"
+            variant={activeMode === "DEMO" ? "primary" : "secondary"}
             aria-pressed={activeMode === "DEMO"}
             onClick={() => (demoUnlocked ? void switchMode("DEMO") : setDemoModalOpen(true))}
-            className="flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer"
-            style={
-              activeMode === "DEMO"
-                ? { backgroundColor: "var(--volt)", color: "#09090B" }
-                : {
-                    backgroundColor: "var(--bg-surface)",
-                    border: "1px solid var(--border-color)",
-                  }
-            }
           >
-            {!demoUnlocked && <Lock className="h-3.5 w-3.5" />}
+            {!demoUnlocked && <Lock className="h-3.5 w-3.5" strokeWidth={1.6} />}
             {demoUnlocked ? "Counterpart Demo" : "Unlock Demo (2.5 SOL)"}
-          </button>
-
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             onClick={() => setCollateralModalOpen(true)}
-            className="volt-btn flex items-center gap-1.5 px-4 py-2 text-xs"
           >
-            <ArrowDownToLine className="h-3.5 w-3.5" />
+            <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
             Deposit / Withdraw SOL
-          </button>
+          </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Top Clean Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="volt-card p-5">
-          <div
-            className="flex items-center justify-between text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <span>
-              {activeMode === "DEMO"
-                ? "Counterpart Demo Balance"
-                : "Real Devnet Margin Balance"}
-            </span>
-            <Coins className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold">
-            $
-            {(acc?.balanceUsd ?? 0).toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div className="mt-1 text-xs" style={{ color: "var(--yes-color)" }}>
-            Earning {state.feeConfig.collateralYieldApyPct.toFixed(2)}% APY from vault yield
-          </div>
-        </div>
-
-        <div className="volt-card p-5">
-          <div
-            className="flex items-center justify-between text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <span>Yield &amp; Maker Rebates</span>
-            <ShieldCheck className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold">
-            +${((acc?.yieldEarnedUsd ?? 0) + (acc?.makerRebatesEarnedUsd ?? 0)).toFixed(4)}
-          </div>
-          <div className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-            Funded strictly from taker fee pool &amp; vault
-          </div>
-        </div>
-
-        <div className="volt-card p-5">
-          <div
-            className="flex items-center justify-between text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <span>Voltz Points (VP)</span>
-            <Award className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold">
-            {(acc?.predictPoints ?? 0).toLocaleString()} VP
-          </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs" style={{ color: "var(--text-muted)" }}>
-            <span>
-              Win Streak: {acc?.winStreak ?? 0} • Code:{" "}
-              <strong className="font-mono">{acc?.ownReferralCode || "VOLT"}</strong>
-            </span>
-            <button
-              type="button"
-              aria-label="Copy referral code"
-              onClick={() => copyText(acc?.ownReferralCode || "VOLT", "Referral code")}
-              className="inline-flex items-center rounded p-0.5 cursor-pointer hover:opacity-80"
-            >
-              <Copy className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        <div className="volt-card p-5">
-          <div
-            className="flex items-center justify-between text-xs"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <span>Your LP Vault Stake ({activeMode === "DEMO" ? "Demo" : "Devnet"})</span>
-            <Layers className="h-4 w-4" />
-          </div>
-          <div className="mt-1.5 font-mono text-2xl font-extrabold">
-            $
-            {state.lpVault.userLpDepositUsd.toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div className="mt-1 text-xs" style={{ color: "var(--yes-color)" }}>
-            Realized Fee APR: {state.lpVault.estimatedAprPct.toFixed(2)}% • Share-Accounted
-          </div>
-        </div>
-      </div>
-
-      {/* Positions History */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="volt-card p-5 space-y-3">
-          <h2 className="text-base font-extrabold">
-            Prediction Positions ({predPositions.length}) &amp; Maker Orders ({restingOrders.length})
-          </h2>
-          {predPositions.length === 0 && restingOrders.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center gap-2.5 rounded-xl py-7 px-4 text-center"
-              style={{ backgroundColor: "var(--bg-elevated)" }}
-            >
-              <p className="text-xs font-semibold">
-                No prediction positions in {activeMode === "DEMO" ? "Demo" : "Devnet"} mode yet
-              </p>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Trade 5m, 15m, or 1h BTC/ETH/SOL outcomes with 1x–10x Voltz Boost.
-              </p>
-              <Link href="/markets" className="volt-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-xs">
-                Explore Predictions <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+      {/* Editorial 4-Column KPI Rail */}
+      <Card padding="none" className="overflow-hidden">
+        <div className="grid grid-cols-1 divide-y divide-[var(--border-hairline)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          {/* KPI 1: Total Equity */}
+          <div className="p-5 sm:p-6 space-y-2 border-b sm:border-b lg:border-b-0 border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Total Equity
+              </span>
+              <Badge variant={activeMode === "DEMO" ? "warn" : "yes"} dot>
+                {activeMode === "DEMO" ? "Demo" : "Devnet"}
+              </Badge>
             </div>
-          ) : (
-            <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-              {predPositions.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs tabular-nums"
-                  style={{ backgroundColor: "var(--bg-elevated)" }}
-                >
-                  <div>
-                    <span className="font-bold">{p.seriesId}</span>{" "}
-                    <span className="font-mono">
-                      • {p.side} ({p.leverage}x) • {p.shares.toFixed(1)} sh
-                    </span>
-                  </div>
-                  <div className="font-mono font-bold shrink-0">
-                    {p.settled
-                      ? `${p.closeReason} ($${(p.payoutUsd ?? 0).toFixed(2)})`
-                      : `Margin $${p.marginUsd.toFixed(2)}`}
-                  </div>
-                </div>
-              ))}
-              {restingOrders.map((o) => (
-                <div
-                  key={o.id}
-                  className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs tabular-nums"
-                  style={{ backgroundColor: "var(--bg-elevated)", border: "1px dashed var(--border-strong)" }}
-                >
-                  <div>
-                    <span className="font-bold">{o.seriesId}</span>{" "}
-                    <span className="font-mono">
-                      • LIMIT {o.side} @ {(o.limitPrice * 100).toFixed(0)}¢ ({o.contracts.toFixed(1)} sh)
-                    </span>
-                  </div>
-                  <div className="font-mono font-bold shrink-0" style={{ color: "var(--text-secondary)" }}>
-                    0% Maker
-                  </div>
-                </div>
-              ))}
+            <div className="font-mono text-2xl sm:text-[26px] font-medium tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+              $
+              {metrics.totalEquity.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </div>
-          )}
-        </div>
-
-        <div className="volt-card p-5 space-y-3">
-          <h2 className="text-base font-extrabold">Perpetual Positions ({perpPositions.length})</h2>
-          {perpPositions.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center gap-2.5 rounded-xl py-7 px-4 text-center"
-              style={{ backgroundColor: "var(--bg-elevated)" }}
-            >
-              <p className="text-xs font-semibold">
-                No perpetual positions in {activeMode === "DEMO" ? "Demo" : "Devnet"} mode yet
-              </p>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Go Long or Short on SOL, BTC, or ETH perpetuals with up to 50x leverage.
-              </p>
-              <Link href="/perps" className="volt-btn inline-flex items-center gap-1 px-3.5 py-1.5 text-xs">
-                Open Perps Terminal <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+            <div className="text-xs text-[var(--text-secondary)]">
+              LP Stake: <span className="font-mono tabular-nums text-[var(--text-primary)]">${metrics.lpStake.toFixed(2)}</span>
             </div>
-          ) : (
-            <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-              {perpPositions.map((pp) => (
-                <div
-                  key={pp.id}
-                  className="flex items-center justify-between rounded-xl p-3 text-xs"
-                  style={{ backgroundColor: "var(--bg-elevated)" }}
-                >
-                  <div>
-                    <span className="font-bold">{pp.marketId}</span>{" "}
-                    <span className="font-mono">
-                      • {pp.side} {pp.leverage}x (${pp.notionalUsd.toFixed(0)})
-                    </span>
-                  </div>
-                  <div className="font-mono font-bold">
-                    {pp.closed
-                      ? `${pp.closeReason || "Closed"} ($${(pp.payoutUsd ?? 0).toFixed(2)})`
-                      : `PnL ${pp.unrealizedPnlUsd >= 0 ? "+" : ""}$${pp.unrealizedPnlUsd.toFixed(2)}`}
-                  </div>
-                </div>
-              ))}
+          </div>
+
+          {/* KPI 2: Available Collateral */}
+          <div className="p-5 sm:p-6 space-y-2 border-b lg:border-b-0 sm:border-l lg:border-l-0 border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Available Collateral
+              </span>
+              <span className="text-[11px] font-mono text-[var(--yes-color)] tabular-nums">
+                {state.feeConfig.collateralYieldApyPct.toFixed(2)}% APY
+              </span>
             </div>
-          )}
-        </div>
-      </div>
+            <div className="font-mono text-2xl sm:text-[26px] font-medium tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+              $
+              {metrics.available.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </div>
+            <div className="text-xs text-[var(--text-secondary)] tabular-nums">
+              Yield &amp; Rebates:{" "}
+              <span className="font-mono text-[var(--yes-color)]">
+                +${((acc?.yieldEarnedUsd ?? 0) + (acc?.makerRebatesEarnedUsd ?? 0)).toFixed(4)}
+              </span>
+            </div>
+          </div>
 
-      {/* LP Vault + Invite Discount + Leaderboard */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="volt-card p-6 space-y-4">
-          <h3 className="text-base font-extrabold">Unified pm-AMM Liquidity Vault</h3>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Share-based vault backing all 5m/15m/1h prediction markets and SOL/BTC/ETH perpetuals. Cumulative fees earned:{" "}
-            <strong>${state.lpVault.cumulativeLpFeesUsd.toFixed(2)}</strong>.
-          </p>
-          <div className="space-y-1.5">
-            <label htmlFor="lp-amount-input" className="block text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-              Vault Amount (USDC)
-            </label>
-            <input
-              id="lp-amount-input"
-              type="number"
-              min={1}
-              value={lpAmount}
-              onChange={(e) => setLpAmount(e.target.value)}
-              className="volt-input w-full rounded-xl px-3.5 py-2.5 font-mono text-sm font-bold"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={lpBusy !== null}
-              onClick={() => void handleDepositLp()}
-              className="volt-btn flex items-center justify-center gap-1 py-2.5 text-xs disabled:opacity-50"
-            >
-              <ArrowDownToLine className="h-3.5 w-3.5" />
-              {lpBusy === "DEPOSIT" ? "Depositing..." : "Deposit LP"}
-            </button>
-            <button
-              type="button"
-              disabled={lpBusy !== null}
-              onClick={() => void handleWithdrawLp()}
-              className="flex items-center justify-center gap-1 rounded-xl py-2.5 text-xs font-bold cursor-pointer disabled:opacity-50"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                border: "1px solid var(--border-strong)",
-              }}
-            >
-              <ArrowUpFromLine className="h-3.5 w-3.5" />
-              {lpBusy === "WITHDRAW" ? "Withdrawing..." : "Withdraw LP"}
-            </button>
-          </div>
-        </div>
-
-        <div className="volt-card p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <Gift className="h-4 w-4" />
-            <h3 className="text-base font-extrabold">10% Taker Fee Discount</h3>
-          </div>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            Apply an existing trader&apos;s invite code once to permanently reduce taker fees by 10% (<code className="font-mono">0.90x</code>) and unlock +200 VP after $50 volume.
-          </p>
-          <div className="flex gap-2">
-            {["VOLTZ", "SPARK", "SOLANA"].map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => {
-                  setInviteCode(c);
-                  void handleApplyCode(c);
-                }}
-                className="rounded-lg px-2.5 py-1 text-xs font-bold"
+          {/* KPI 3: Active Exposure / Unrealized PnL */}
+          <div className="p-5 sm:p-6 space-y-2 border-b sm:border-b-0 border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Active Exposure
+              </span>
+              <Badge variant="default">{metrics.activeCount} open</Badge>
+            </div>
+            <div className="font-mono text-2xl sm:text-[26px] font-medium tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+              $
+              {metrics.activeExposure.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </div>
+            <div className="text-xs text-[var(--text-secondary)] tabular-nums">
+              Unrealized PnL:{" "}
+              <span
+                className="font-mono font-medium"
                 style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-color)",
+                  color:
+                    metrics.unrealizedPerpPnl >= 0 ? "var(--yes-color)" : "var(--no-color)",
                 }}
               >
-                {c}
-              </button>
-            ))}
+                {metrics.unrealizedPerpPnl >= 0 ? "+" : ""}${metrics.unrealizedPerpPnl.toFixed(2)}
+              </span>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <label htmlFor="invite-code-input" className="sr-only">
-              Invite code
-            </label>
-            <input
-              id="invite-code-input"
-              type="text"
-              value={inviteCode}
-              onChange={(e) => setInviteCode(e.target.value)}
-              className="volt-input w-full rounded-xl px-3.5 py-2 text-sm font-bold uppercase"
-            />
-            <button
-              type="button"
-              disabled={codeBusy}
-              onClick={() => void handleApplyCode(inviteCode)}
-              className="volt-btn shrink-0 px-4 py-2 text-xs disabled:opacity-50"
-            >
-              {codeBusy ? "Applying..." : "Apply"}
-            </button>
+
+          {/* KPI 4: Voltz XP & Rank */}
+          <div className="p-5 sm:p-6 space-y-2 sm:border-l lg:border-l-0 border-[var(--border-hairline)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Voltz XP &amp; Rank
+              </span>
+              <Badge variant="sage">
+                {metrics.rank ? `Rank #${metrics.rank}` : "Unranked"}
+              </Badge>
+            </div>
+            <div className="font-mono text-2xl sm:text-[26px] font-medium tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+              {(acc?.predictPoints ?? 0).toLocaleString()}{" "}
+              <span className="text-sm font-normal text-[var(--text-muted)]">VP</span>
+            </div>
+            <div className="text-xs text-[var(--text-secondary)] tabular-nums">
+              Win Streak: <span className="font-mono text-[var(--text-primary)]">{acc?.winStreak ?? 0}</span> · Volume:{" "}
+              <span className="font-mono text-[var(--text-primary)]">${(acc?.totalVolumeUsd ?? 0).toFixed(0)}</span>
+            </div>
           </div>
         </div>
+      </Card>
 
-        <div className="volt-card p-6 space-y-3">
-          <h3 className="text-base font-extrabold">Verified Traders (VP Leaderboard)</h3>
-          {state.leaderboard.length === 0 ? (
-            <p className="py-6 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-              Leaderboard rankings will appear as traders settle rounds.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {state.leaderboard.slice(0, 5).map((r) => (
-                <div
-                  key={r.wallet}
-                  className="flex items-center justify-between rounded-xl px-3 py-2 text-xs tabular-nums"
-                  style={{ backgroundColor: "var(--bg-elevated)" }}
-                >
-                  <span className="font-mono font-semibold">
-                    #{r.rank} {r.wallet.slice(0, 5)}...{r.wallet.slice(-4)}
-                  </span>
-                  <span className="font-mono font-extrabold">
-                    {r.predictPoints.toLocaleString()} VP
+      {/* Main Tabbed Workspace */}
+      <section className="space-y-5">
+        <Tabs<PortfolioTab>
+          variant="underline"
+          ariaLabel="Portfolio sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              value: "predictions",
+              label: "Active Predictions",
+              badge: <Badge variant="default">{predPositions.length}</Badge>,
+            },
+            {
+              value: "perps",
+              label: "Open Perps",
+              badge: <Badge variant="default">{perpPositions.length}</Badge>,
+            },
+            {
+              value: "orders",
+              label: "Resting Orders",
+              badge: <Badge variant="default">{restingOrders.length}</Badge>,
+            },
+            {
+              value: "vault",
+              label: "LP Vault & Rebates",
+              badge: (
+                <Badge variant="yes">
+                  {state.lpVault.estimatedAprPct.toFixed(1)}% APR
+                </Badge>
+              ),
+            },
+            {
+              value: "leaderboard",
+              label: "Leaderboard",
+              badge: <Badge variant="default">{state.leaderboard.length}</Badge>,
+            },
+          ]}
+        />
+
+        {/* Tab 1: Active Predictions */}
+        {activeTab === "predictions" && (
+          <Card padding="none" className="overflow-hidden">
+            {/* Desktop Table */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Market</TableHeaderCell>
+                    <TableHeaderCell>Side</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Shares</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Entry</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Margin</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Status / Payout</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {predPositions.length === 0 ? (
+                    <TableEmpty
+                      colSpan={6}
+                      title={`No prediction positions in ${activeMode === "DEMO" ? "Demo" : "Devnet"} mode`}
+                      description="Trade 5m, 15m, or 1h BTC/ETH/SOL outcomes or zero-liquidation catalyst markets."
+                      action={
+                        <Link href="/markets">
+                          <Button size="sm" variant="primary">
+                            Explore Markets <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          </Button>
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    predPositions.map((p) => (
+                      <TableRow key={p.id} interactive>
+                        <TableCell className="font-medium text-[var(--text-primary)]">
+                          <div>{p.seriesId}</div>
+                          <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                            Round #{p.roundNumber} · {p.leverage}x
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={p.side === "YES" ? "yes" : "no"}>{p.side}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-mono">{p.shares.toFixed(2)}</TableCell>
+                        <TableCell className="text-right font-mono text-[var(--text-secondary)]">
+                          {(p.entrySharePrice * 100).toFixed(1)}¢
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          ${p.marginUsd.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          {p.settled ? (
+                            <Badge variant={(p.payoutUsd ?? 0) >= p.marginUsd ? "yes" : "default"}>
+                              {p.closeReason || "SETTLED"} · ${(p.payoutUsd ?? 0).toFixed(2)}
+                            </Badge>
+                          ) : (
+                            <Badge variant="sage" dot>
+                              Open
+                            </Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="md:hidden divide-y divide-[var(--border-hairline)]">
+              {predPositions.length === 0 ? (
+                <div className="p-8 text-center space-y-3">
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    No prediction positions yet
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Trade 5m, 15m, or 1h BTC/ETH/SOL outcomes with up to 10x Voltz Boost.
+                  </p>
+                  <Link href="/markets" className="inline-block">
+                    <Button size="sm" variant="primary">
+                      Explore Markets <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                predPositions.map((p) => (
+                  <div key={p.id} className="p-4 space-y-2.5 text-xs tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-[var(--text-primary)]">{p.seriesId}</span>
+                        <Badge variant={p.side === "YES" ? "yes" : "no"}>{p.side} {p.leverage}x</Badge>
+                      </div>
+                      <Badge variant={p.settled ? "default" : "sage"}>
+                        {p.settled ? p.closeReason || "SETTLED" : "Open"}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                      <div>
+                        <span className="block text-[var(--text-muted)]">Shares</span>
+                        <span className="text-[var(--text-primary)]">{p.shares.toFixed(1)}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[var(--text-muted)]">Margin</span>
+                        <span className="text-[var(--text-primary)]">${p.marginUsd.toFixed(2)}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[var(--text-muted)]">Payout</span>
+                        <span className="text-[var(--text-primary)]">
+                          {p.settled ? `$${(p.payoutUsd ?? 0).toFixed(2)}` : "Pending"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+        )}
+
+        {/* Tab 2: Open Perps */}
+        {activeTab === "perps" && (
+          <Card padding="none" className="overflow-hidden">
+            <div className="hidden md:block">
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Market</TableHeaderCell>
+                    <TableHeaderCell>Direction</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Notional</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Entry / Mark</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Liq. Price</TableHeaderCell>
+                    <TableHeaderCell className="text-right">PnL / Status</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {perpPositions.length === 0 ? (
+                    <TableEmpty
+                      colSpan={6}
+                      title={`No perpetual positions in ${activeMode === "DEMO" ? "Demo" : "Devnet"} mode`}
+                      description="Go Long or Short on SOL, ETH, or BTC perpetuals up to 50x with optional 1-click Voltz Shield."
+                      action={
+                        <Link href="/perps">
+                          <Button size="sm" variant="primary">
+                            Open Perps Terminal <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          </Button>
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    perpPositions.map((pp) => (
+                      <TableRow key={pp.id} interactive>
+                        <TableCell className="font-medium text-[var(--text-primary)]">
+                          {pp.marketId}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={pp.side === "LONG" ? "yes" : "no"}>
+                            {pp.side} {pp.leverage}x
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          ${pp.notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-[var(--text-secondary)]">
+                          ${pp.entryPrice.toFixed(2)} / ${pp.markPrice.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-[var(--no-color)]">
+                          ${pp.liquidationPrice.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          {pp.closed ? (
+                            <Badge variant="default">
+                              {pp.closeReason || "CLOSED"} · ${(pp.payoutUsd ?? 0).toFixed(2)}
+                            </Badge>
+                          ) : (
+                            <span
+                              style={{
+                                color:
+                                  pp.unrealizedPnlUsd >= 0
+                                    ? "var(--yes-color)"
+                                    : "var(--no-color)",
+                              }}
+                            >
+                              {pp.unrealizedPnlUsd >= 0 ? "+" : ""}${pp.unrealizedPnlUsd.toFixed(2)} ({pp.roePct}%)
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="md:hidden divide-y divide-[var(--border-hairline)]">
+              {perpPositions.length === 0 ? (
+                <div className="p-8 text-center space-y-3">
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    No perpetual positions yet
+                  </p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Trade SOL, BTC, or ETH perpetuals with index-price liquidations.
+                  </p>
+                  <Link href="/perps" className="inline-block">
+                    <Button size="sm" variant="primary">
+                      Open Perps Terminal <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                perpPositions.map((pp) => (
+                  <div key={pp.id} className="p-4 space-y-2.5 text-xs tabular-nums">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-[var(--text-primary)]">{pp.marketId}</span>
+                        <Badge variant={pp.side === "LONG" ? "yes" : "no"}>
+                          {pp.side} {pp.leverage}x
+                        </Badge>
+                      </div>
+                      <span
+                        className="font-mono font-medium"
+                        style={{
+                          color:
+                            pp.unrealizedPnlUsd >= 0 ? "var(--yes-color)" : "var(--no-color)",
+                        }}
+                      >
+                        {pp.closed
+                          ? `${pp.closeReason || "CLOSED"} ($${(pp.payoutUsd ?? 0).toFixed(2)})`
+                          : `${pp.unrealizedPnlUsd >= 0 ? "+" : ""}$${pp.unrealizedPnlUsd.toFixed(2)}`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                      <div>
+                        <span className="block text-[var(--text-muted)]">Notional</span>
+                        <span className="text-[var(--text-primary)]">${pp.notionalUsd.toFixed(0)}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[var(--text-muted)]">Entry</span>
+                        <span className="text-[var(--text-primary)]">${pp.entryPrice.toFixed(2)}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[var(--text-muted)]">Liq.</span>
+                        <span className="text-[var(--no-color)]">${pp.liquidationPrice.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </Card>
+        )}
+
+        {/* Tab 3: Resting Limit Orders */}
+        {activeTab === "orders" && (
+          <Card padding="none" className="overflow-hidden">
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Market</TableHeaderCell>
+                  <TableHeaderCell>Side</TableHeaderCell>
+                  <TableHeaderCell className="text-right">Limit Price</TableHeaderCell>
+                  <TableHeaderCell className="text-right">Remaining Shares</TableHeaderCell>
+                  <TableHeaderCell className="text-right">Locked Margin</TableHeaderCell>
+                  <TableHeaderCell className="text-right">Fee Tier</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {restingOrders.length === 0 ? (
+                  <TableEmpty
+                    colSpan={6}
+                    title="No resting maker limit orders"
+                    description="Place a resting Limit Order on /markets to pay 0.00% maker fees and earn taker fee rebates."
+                    action={
+                      <Link href="/markets">
+                        <Button size="sm" variant="secondary">
+                          Place Maker Limit <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        </Button>
+                      </Link>
+                    }
+                  />
+                ) : (
+                  restingOrders.map((o) => (
+                    <TableRow key={o.id} interactive>
+                      <TableCell className="font-medium text-[var(--text-primary)]">
+                        {o.seriesId} <span className="font-mono text-xs text-[var(--text-muted)]">#{o.roundNumber}</span>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={o.side === "YES" ? "yes" : "no"}>{o.side}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        {(o.limitPrice * 100).toFixed(1)}¢
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        {o.remainingContracts.toFixed(2)} / {o.contracts.toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        ${(o.remainingLockedMarginUsd ?? o.lockedMarginUsd).toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge variant="yes">0.00% Maker</Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </Card>
+        )}
+
+        {/* Tab 4: Unified LP Vault & Fee Rebates */}
+        {activeTab === "vault" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card padding="lg" className="lg:col-span-7 space-y-5">
+              <CardHeader
+                kicker="UNIFIED CROSS-PRODUCT POOL"
+                title="pm-AMM Liquidity Vault"
+                subtitle="Share-accounted vault backing all 5m/15m/1h prediction markets, max-loss catalysts, and SOL/ETH/BTC perpetuals."
+                action={
+                  <Badge variant="yes" dot>
+                    {state.lpVault.estimatedAprPct.toFixed(2)}% APR
+                  </Badge>
+                }
+              />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3.5 text-xs tabular-nums">
+                <div>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Vault TVL</span>
+                  <span className="font-mono font-medium text-[var(--text-primary)]">
+                    ${state.lpVault.tvlUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--text-muted)]">Your Stake</span>
+                  <span className="font-mono font-medium text-[var(--text-primary)]">
+                    ${state.lpVault.userLpDepositUsd.toFixed(2)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--text-muted)]">LP Fees Earned</span>
+                  <span className="font-mono font-medium text-[var(--yes-color)]">
+                    ${state.lpVault.cumulativeLpFeesUsd.toFixed(2)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-[var(--text-muted)]">LVR Saved</span>
+                  <span className="font-mono font-medium text-[var(--accent-sage)]">
+                    ${state.lpVault.cumulativeLvrSavedUsd.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <Input
+                label="Vault Amount"
+                labelRight={`Available: $${metrics.available.toFixed(2)}`}
+                prefix="$"
+                suffix="USDC"
+                mono
+                type="number"
+                min={1}
+                value={lpAmount}
+                error={lpError}
+                onChange={(e) => {
+                  setLpAmount(e.target.value);
+                  setLpError(null);
+                }}
+                hint="Deposits >= $10.00 mint vault shares; withdrawals within 1h incur a 0.10% anti-JIT fee retained in the pool."
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Button
+                  variant="primary"
+                  fullWidth
+                  loading={lpBusy === "DEPOSIT"}
+                  disabled={lpBusy !== null}
+                  onClick={() => void handleDepositLp()}
+                >
+                  <ArrowDownToLine className="h-4 w-4" strokeWidth={1.6} />
+                  Deposit LP
+                </Button>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  loading={lpBusy === "WITHDRAW"}
+                  disabled={lpBusy !== null}
+                  onClick={() => void handleWithdrawLp()}
+                >
+                  <ArrowUpFromLine className="h-4 w-4" strokeWidth={1.6} />
+                  Withdraw LP
+                </Button>
+              </div>
+            </Card>
+
+            <Card padding="lg" className="lg:col-span-5 space-y-5">
+              <CardHeader
+                kicker="TAKER FEE DISCOUNT"
+                title="Invite &amp; Rebate Program"
+                subtitle="Apply an existing trader's invite code once to permanently cut taker fees by 10% (0.90x) and earn +200 VP after $50 volume."
+                action={<Gift className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.6} />}
+              />
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                  Protocol Genesis Codes
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {["VOLTZ", "SPARK", "SOLANA"].map((c) => (
+                    <Button
+                      key={c}
+                      size="sm"
+                      variant={inviteCode.toUpperCase() === c ? "primary" : "secondary"}
+                      disabled={codeBusy}
+                      onClick={() => {
+                        setInviteCode(c);
+                        void handleApplyCode(c);
+                      }}
+                    >
+                      {c}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <Input
+                    label="Invite Code"
+                    mono
+                    type="text"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                    placeholder="VOLTZ"
+                  />
+                </div>
+                <Button
+                  variant="primary"
+                  loading={codeBusy}
+                  disabled={codeBusy}
+                  onClick={() => void handleApplyCode(inviteCode)}
+                >
+                  Apply
+                </Button>
+              </div>
+
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3.5 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+                  <ShieldCheck className="h-4 w-4 text-[var(--yes-color)] shrink-0" strokeWidth={1.6} />
+                  <span>
+                    Active discount:{" "}
+                    <strong className="text-[var(--text-primary)] font-mono">
+                      {acc?.referralCodeUsed ? `${acc.referralCodeUsed} (-10%)` : "None"}
+                    </strong>
+                  </span>
+                </div>
+                <Layers className="h-4 w-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.6} />
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* Tab 5: Leaderboard */}
+        {activeTab === "leaderboard" && (
+          <Card padding="none" className="overflow-hidden">
+            {state.leaderboard.length === 0 ? (
+              <div className="p-6">
+                <SkeletonTable rows={3} cols={5} />
+              </div>
+            ) : (
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Rank</TableHeaderCell>
+                    <TableHeaderCell>Trader Wallet</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Total Volume</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Maker Volume</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Streak</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Voltz Points</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {state.leaderboard.map((r) => {
+                    const isMe = r.wallet === activeWallet;
+                    return (
+                      <TableRow key={r.wallet} interactive className={isMe ? "bg-[var(--bg-elevated)]/80" : ""}>
+                        <TableCell className="font-mono font-medium text-[var(--text-primary)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            {r.rank <= 3 && (
+                              <Trophy className="h-3.5 w-3.5 text-[var(--accent-sand)]" strokeWidth={1.6} />
+                            )}
+                            #{r.rank}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-[var(--text-secondary)]">
+                          {r.wallet.slice(0, 6)}...{r.wallet.slice(-6)}
+                          {isMe && (
+                            <Badge variant="ivory" className="ml-2">
+                              You
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          ${r.totalVolumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-[var(--text-secondary)]">
+                          ${r.makerVolumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">{r.winStreak}W</TableCell>
+                        <TableCell className="text-right font-mono font-medium text-[var(--text-primary)]">
+                          {r.predictPoints.toLocaleString()} VP
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        )}
+      </section>
     </div>
   );
 }
