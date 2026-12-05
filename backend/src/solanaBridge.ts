@@ -508,4 +508,99 @@ export class SolanaBridge {
       return { txSig: null, isLiveOnChain: false, explorerUrl: null };
     }
   }
+
+  /**
+   * Publishes an immutable 2-hour Merkle batch commitment to Solana via `publish_batch_commitment`
+   * (`MatchBatchCommitment` PDA `[b"match_batch", batch_id.to_le_bytes()]`).
+   */
+  public async publishBatchCommitmentOnChain(params: {
+    batchId: number;
+    merkleRootHex: string;
+    matchCount: number;
+    totalVolumeUsd: number;
+    windowStartSec: number;
+    windowEndSec: number;
+  }): Promise<{ txSig: string | null; pda: string; isLiveOnChain: boolean; explorerUrl: string | null }> {
+    const batchIdBuf = Buffer.alloc(8);
+    batchIdBuf.writeBigUInt64LE(BigInt(Math.max(0, Math.floor(params.batchId))));
+    const [batchPda] = PublicKey.findProgramAddressSync(
+      [Buffer.from("match_batch"), batchIdBuf],
+      this.programId
+    );
+
+    if (!this.keeper || this.keeperBalanceSol < 0.005) {
+      return {
+        txSig: null,
+        pda: batchPda.toBase58(),
+        isLiveOnChain: false,
+        explorerUrl: null,
+      };
+    }
+
+    try {
+      const rootBuf = Buffer.from(params.merkleRootHex.replace(/^0x/, ""), "hex");
+      if (rootBuf.length !== 32) {
+        throw new Error("Invalid 32-byte merkleRootHex");
+      }
+
+      const tx = new Transaction();
+      if (this.programDeployed) {
+        // Anchor ix layout: 8B disc + u64 batch_id + [u8;32] root + u32 match_count + u64 vol_e6 + i64 start + i64 end
+        const data = Buffer.alloc(8 + 8 + 32 + 4 + 8 + 8 + 8);
+        anchorDiscriminator("publish_batch_commitment").copy(data, 0);
+        batchIdBuf.copy(data, 8);
+        rootBuf.copy(data, 16);
+        data.writeUInt32LE(Math.max(0, Math.floor(params.matchCount)), 48);
+        data.writeBigUInt64LE(BigInt(Math.max(0, Math.round(params.totalVolumeUsd * 1_000_000))), 52);
+        data.writeBigInt64LE(BigInt(Math.floor(params.windowStartSec)), 60);
+        data.writeBigInt64LE(BigInt(Math.floor(params.windowEndSec)), 68);
+
+        tx.add(
+          new TransactionInstruction({
+            programId: this.programId,
+            keys: [
+              { pubkey: this.keeper.publicKey, isSigner: true, isWritable: true },
+              { pubkey: this.globalConfigPda, isSigner: false, isWritable: false },
+              { pubkey: batchPda, isSigner: false, isWritable: true },
+              { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+            ],
+            data,
+          })
+        );
+      } else {
+        const memoStr = JSON.stringify({
+          p: "Voltz-Batch",
+          id: params.batchId,
+          root: params.merkleRootHex.slice(0, 64),
+          n: params.matchCount,
+          vol: Number(params.totalVolumeUsd.toFixed(2)),
+          w: [params.windowStartSec, params.windowEndSec],
+        });
+        tx.add(
+          new TransactionInstruction({
+            keys: [{ pubkey: this.keeper.publicKey, isSigner: true, isWritable: false }],
+            programId: MEMO_PROGRAM_ID,
+            data: Buffer.from(memoStr, "utf8"),
+          })
+        );
+      }
+
+      const sig = await this.connection.sendTransaction(tx, [this.keeper], {
+        skipPreflight: true,
+      });
+      return {
+        txSig: sig,
+        pda: batchPda.toBase58(),
+        isLiveOnChain: true,
+        explorerUrl: `https://solscan.io/tx/${sig}?cluster=${this.cluster}`,
+      };
+    } catch {
+      return {
+        txSig: null,
+        pda: batchPda.toBase58(),
+        isLiveOnChain: false,
+        explorerUrl: null,
+      };
+    }
+  }
 }
