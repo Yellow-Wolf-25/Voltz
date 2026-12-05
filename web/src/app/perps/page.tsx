@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDownRight, ArrowUpRight, Zap } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Layers, Zap } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
 import { PerpMarketState } from "@/lib/types";
 
@@ -56,7 +56,7 @@ function PerpChart({ perp }: { perp: PerpMarketState }) {
           </div>
         </div>
 
-        <div className="flex gap-5 text-xs">
+        <div className="flex flex-wrap gap-4 sm:gap-5 text-xs tabular-nums">
           <div>
             <div style={{ color: "var(--text-muted)" }}>Index Price</div>
             <div className="font-mono font-bold">${perp.indexPrice.toFixed(2)}</div>
@@ -77,7 +77,12 @@ function PerpChart({ perp }: { perp: PerpMarketState }) {
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-[210px] w-full">
+      <svg
+        role="img"
+        aria-label={`${perp.marketId} live mark price chart currently $${perp.markPrice.toFixed(2)}`}
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-[195px] sm:h-[210px] w-full"
+      >
         <path
           d={pathD}
           fill="none"
@@ -117,6 +122,7 @@ function PerpsContent() {
   const [tpPrice, setTpPrice] = useState<string>("");
   const [slPrice, setSlPrice] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
+  const [closingPerpId, setClosingPerpId] = useState<string | null>(null);
 
   useEffect(() => {
     const q = searchParams.get("m");
@@ -220,8 +226,9 @@ function PerpsContent() {
   }
 
   async function handleClosePerp(id: string) {
-    if (backendLive) {
-      try {
+    setClosingPerpId(id);
+    try {
+      if (backendLive) {
         const json = await authedPost<{ payoutUsd: number }>("/api/perp/close", {
           perpPositionId: id,
         });
@@ -231,26 +238,43 @@ function PerpsContent() {
         }
         await refreshState();
         showToast("ok", `Closed Perp — $${json.payoutUsd.toFixed(2)} returned to balance!`);
-      } catch (e) {
-        showToast("err", (e as Error).message);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          user: prev.user
+            ? {
+                ...prev.user,
+                perpPositions: prev.user.perpPositions.map((p) =>
+                  p.id === id ? { ...p, closed: true, closeReason: "MANUAL" } : p
+                ),
+              }
+            : null,
+        }));
+        showToast("ok", "Perp position closed");
       }
-    } else {
-      setState((prev) => ({
-        ...prev,
-        user: prev.user
-          ? {
-              ...prev.user,
-              perpPositions: prev.user.perpPositions.map((p) =>
-                p.id === id ? { ...p, closed: true, closeReason: "MANUAL" } : p
-              ),
-            }
-          : null,
-      }));
-      showToast("ok", "Perp position closed");
+    } catch (e) {
+      showToast("err", (e as Error).message);
+    } finally {
+      setClosingPerpId(null);
     }
   }
 
   const openPerps = (state.user?.perpPositions || []).filter((p) => !p.closed);
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
+  const marginInvalid = !Number.isFinite(marginNum) || marginNum < 5;
+  const tpNum = tpPrice ? Number(tpPrice) : null;
+  const slNum = slPrice ? Number(slPrice) : null;
+  const tpWarning =
+    tpNum !== null &&
+    Number.isFinite(tpNum) &&
+    ((side === "LONG" && tpNum <= perp.markPrice) || (side === "SHORT" && tpNum >= perp.markPrice));
+  const slWarning =
+    slNum !== null &&
+    Number.isFinite(slNum) &&
+    ((side === "LONG" && slNum >= perp.markPrice) || (side === "SHORT" && slNum <= perp.markPrice));
+  const needsDemoUnlock = activeMode === "DEMO" && !demoUnlocked;
+  const needsDeposit =
+    backendLive && activeMode === "DEVNET_LIVE" && !marginInvalid && availableBalance < marginNum;
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6">
@@ -264,6 +288,8 @@ function PerpsContent() {
         </div>
 
         <div
+          role="group"
+          aria-label="Select perpetual market"
           className="flex gap-1 rounded-xl p-1 text-xs font-extrabold"
           style={{ backgroundColor: "var(--bg-surface)", border: "1px solid var(--border-color)" }}
         >
@@ -271,8 +297,9 @@ function PerpsContent() {
             <button
               key={id}
               type="button"
+              aria-pressed={marketId === id}
               onClick={() => setMarketId(id)}
-              className="rounded-lg px-4 py-2 transition"
+              className="rounded-lg px-3.5 sm:px-4 py-2 transition cursor-pointer"
               style={
                 marketId === id
                   ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -345,26 +372,28 @@ function PerpsContent() {
           <div className="volt-card p-5 space-y-3">
             <h3 className="text-sm font-extrabold">Open Perpetual Positions ({openPerps.length})</h3>
             {openPerps.length === 0 ? (
-              <p className="py-4 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-                No open perpetual positions yet. Choose Long or Short on the right to open a position.
-              </p>
+              <div
+                className="flex flex-col items-center justify-center gap-2 rounded-xl py-7 px-4 text-center"
+                style={{ backgroundColor: "var(--bg-elevated)" }}
+              >
+                <Layers className="h-5 w-5" style={{ color: "var(--text-muted)" }} />
+                <p className="text-xs font-semibold">No open perpetual positions yet</p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Choose Long or Short on the order ticket to open a position up to 50x.
+                </p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b" style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
-                      <th className="pb-2">Market</th>
-                      <th className="pb-2">Size</th>
-                      <th className="pb-2">Entry / Mark</th>
-                      <th className="pb-2">Liq. Price</th>
-                      <th className="pb-2">PnL (ROE)</th>
-                      <th className="pb-2 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y" style={{ borderColor: "var(--border-color)" }}>
-                    {openPerps.map((p) => (
-                      <tr key={p.id}>
-                        <td className="py-3 font-bold">
+              <>
+                {/* Mobile Card Layout */}
+                <div className="space-y-2.5 md:hidden">
+                  {openPerps.map((p) => (
+                    <div
+                      key={p.id}
+                      className="rounded-xl p-3.5 space-y-2.5 text-xs"
+                      style={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-color)" }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold">
                           <span
                             className="mr-1.5 rounded px-1.5 py-0.5 text-[10px]"
                             style={{
@@ -375,37 +404,102 @@ function PerpsContent() {
                             {p.side} {p.leverage}x
                           </span>
                           {p.marketId}
-                        </td>
-                        <td className="py-3 font-mono">${p.notionalUsd.toFixed(0)}</td>
-                        <td className="py-3 font-mono">
-                          ${p.entryPrice.toFixed(2)} / ${p.markPrice.toFixed(2)}
-                        </td>
-                        <td className="py-3 font-mono text-amber-400">
-                          ${p.liquidationPrice.toFixed(2)}
-                        </td>
-                        <td
-                          className="py-3 font-mono font-bold"
+                        </div>
+                        <span
+                          className="font-mono font-bold tabular-nums"
                           style={{
                             color: p.unrealizedPnlUsd >= 0 ? "var(--yes-color)" : "var(--no-color)",
                           }}
                         >
-                          {p.unrealizedPnlUsd >= 0 ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} (
-                          {p.roePct.toFixed(1)}%)
-                        </td>
-                        <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void handleClosePerp(p.id)}
-                            className="volt-btn px-3 py-1 text-xs"
-                          >
-                            Close
-                          </button>
-                        </td>
+                          {p.unrealizedPnlUsd >= 0 ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} ({p.roePct.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
+                        <div>
+                          <div style={{ color: "var(--text-muted)" }}>Size</div>
+                          <strong>${p.notionalUsd.toFixed(0)}</strong>
+                        </div>
+                        <div>
+                          <div style={{ color: "var(--text-muted)" }}>Entry / Mark</div>
+                          <strong>${p.entryPrice.toFixed(2)}</strong>
+                        </div>
+                        <div>
+                          <div style={{ color: "var(--text-muted)" }}>Liq. Price</div>
+                          <strong style={{ color: "var(--no-color)" }}>${p.liquidationPrice.toFixed(2)}</strong>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={closingPerpId === p.id}
+                        onClick={() => void handleClosePerp(p.id)}
+                        className="volt-btn w-full py-2 text-xs disabled:opacity-50"
+                      >
+                        {closingPerpId === p.id ? "Closing..." : "Close Position"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table Layout */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b" style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
+                        <th className="pb-2">Market</th>
+                        <th className="pb-2">Size</th>
+                        <th className="pb-2">Entry / Mark</th>
+                        <th className="pb-2">Liq. Price</th>
+                        <th className="pb-2">PnL (ROE)</th>
+                        <th className="pb-2 text-right">Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: "var(--border-color)" }}>
+                      {openPerps.map((p) => (
+                        <tr key={p.id}>
+                          <td className="py-3 font-bold">
+                            <span
+                              className="mr-1.5 rounded px-1.5 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: p.side === "LONG" ? "var(--yes-soft)" : "var(--no-soft)",
+                                color: p.side === "LONG" ? "var(--yes-color)" : "var(--no-color)",
+                              }}
+                            >
+                              {p.side} {p.leverage}x
+                            </span>
+                            {p.marketId}
+                          </td>
+                          <td className="py-3 font-mono">${p.notionalUsd.toFixed(0)}</td>
+                          <td className="py-3 font-mono">
+                            ${p.entryPrice.toFixed(2)} / ${p.markPrice.toFixed(2)}
+                          </td>
+                          <td className="py-3 font-mono font-semibold" style={{ color: "var(--no-color)" }}>
+                            ${p.liquidationPrice.toFixed(2)}
+                          </td>
+                          <td
+                            className="py-3 font-mono font-bold"
+                            style={{
+                              color: p.unrealizedPnlUsd >= 0 ? "var(--yes-color)" : "var(--no-color)",
+                            }}
+                          >
+                            {p.unrealizedPnlUsd >= 0 ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} (
+                            {p.roePct.toFixed(1)}%)
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              disabled={closingPerpId === p.id}
+                              onClick={() => void handleClosePerp(p.id)}
+                              className="volt-btn px-3 py-1 text-xs disabled:opacity-50"
+                            >
+                              {closingPerpId === p.id ? "Closing..." : "Close"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -413,11 +507,12 @@ function PerpsContent() {
         {/* Right 4 Cols: Clean Long / Short Ticket */}
         <div className="lg:col-span-4">
           <div className="volt-card sticky top-20 p-6 space-y-5">
-            <div className="grid grid-cols-2 gap-2.5">
+            <div role="group" aria-label="Position direction" className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
+                aria-pressed={side === "LONG"}
                 onClick={() => setSide("LONG")}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition"
+                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition cursor-pointer"
                 style={{
                   backgroundColor: side === "LONG" ? "var(--yes-color)" : "var(--bg-elevated)",
                   color: side === "LONG" ? "#FFFFFF" : "var(--text-secondary)",
@@ -427,8 +522,9 @@ function PerpsContent() {
               </button>
               <button
                 type="button"
+                aria-pressed={side === "SHORT"}
                 onClick={() => setSide("SHORT")}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition"
+                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition cursor-pointer"
                 style={{
                   backgroundColor: side === "SHORT" ? "var(--no-color)" : "var(--bg-elevated)",
                   color: side === "SHORT" ? "#FFFFFF" : "var(--text-secondary)",
@@ -440,27 +536,31 @@ function PerpsContent() {
 
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                <span>Collateral Margin (USDC)</span>
-                <span>Notional: ${notionalUsd.toLocaleString()}</span>
+                <label htmlFor="perp-margin-input">Collateral Margin (USDC)</label>
+                <span className="font-mono">Notional: ${notionalUsd.toLocaleString()}</span>
               </div>
               <input
+                id="perp-margin-input"
                 type="number"
                 min={5}
                 value={marginUsd}
                 onChange={(e) => setMarginUsd(e.target.value)}
-                className="w-full rounded-xl px-4 py-3 font-mono text-lg font-extrabold focus:outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-color)",
-                }}
+                aria-invalid={marginInvalid}
+                className="volt-input w-full rounded-xl px-4 py-3 font-mono text-lg font-extrabold"
               />
+              {marginInvalid && (
+                <p role="alert" className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--no-color)" }}>
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  Minimum perpetual margin is $5.00 USDC.
+                </p>
+              )}
               <div className="grid grid-cols-4 gap-2 text-xs font-bold">
                 {[25, 50, 100, 250].map((v) => (
                   <button
                     key={v}
                     type="button"
                     onClick={() => setMarginUsd(String(v))}
-                    className="rounded-lg py-1.5"
+                    className="rounded-lg py-1.5 transition cursor-pointer hover:opacity-85"
                     style={{
                       backgroundColor: "var(--bg-elevated)",
                       border: "1px solid var(--border-color)",
@@ -510,44 +610,90 @@ function PerpsContent() {
             </div>
 
             {/* Optional TP / SL */}
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div>
-                <label className="block mb-1 font-semibold" style={{ color: "var(--text-muted)" }}>
-                  Take Profit ($)
-                </label>
-                <input
-                  type="number"
-                  placeholder="Optional"
-                  value={tpPrice}
-                  onChange={(e) => setTpPrice(e.target.value)}
-                  className="w-full rounded-lg px-3 py-2 font-mono focus:outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    border: "1px solid var(--border-color)",
-                  }}
-                />
+            <div className="space-y-2 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="perp-tp-input"
+                    className="block mb-1 font-semibold"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Take Profit ($)
+                  </label>
+                  <input
+                    id="perp-tp-input"
+                    type="number"
+                    placeholder="Optional"
+                    value={tpPrice}
+                    onChange={(e) => setTpPrice(e.target.value)}
+                    aria-invalid={tpWarning}
+                    className="volt-input w-full rounded-lg px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="perp-sl-input"
+                    className="block mb-1 font-semibold"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Stop Loss ($)
+                  </label>
+                  <input
+                    id="perp-sl-input"
+                    type="number"
+                    placeholder="Optional"
+                    value={slPrice}
+                    onChange={(e) => setSlPrice(e.target.value)}
+                    aria-invalid={slWarning}
+                    className="volt-input w-full rounded-lg px-3 py-2 font-mono"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block mb-1 font-semibold" style={{ color: "var(--text-muted)" }}>
-                  Stop Loss ($)
-                </label>
-                <input
-                  type="number"
-                  placeholder="Optional"
-                  value={slPrice}
-                  onChange={(e) => setSlPrice(e.target.value)}
-                  className="w-full rounded-lg px-3 py-2 font-mono focus:outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    border: "1px solid var(--border-color)",
-                  }}
-                />
-              </div>
+              {(tpWarning || slWarning) && (
+                <p role="alert" className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: "var(--no-color)" }}>
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  {tpWarning
+                    ? `${side} Take Profit should be ${side === "LONG" ? "above" : "below"} mark ($${perp.markPrice.toFixed(2)}).`
+                    : `${side} Stop Loss should be ${side === "LONG" ? "below" : "above"} mark ($${perp.markPrice.toFixed(2)}).`}
+                </p>
+              )}
             </div>
+
+            {needsDemoUnlock ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
+                style={{ backgroundColor: "var(--volt-soft)", border: "1px solid var(--volt-border)" }}
+              >
+                <span className="font-semibold">Demo Mode locked (2.5 Devnet SOL gate)</span>
+                <button
+                  type="button"
+                  onClick={() => setDemoModalOpen(true)}
+                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
+                >
+                  Unlock
+                </button>
+              </div>
+            ) : needsDeposit ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
+                style={{ backgroundColor: "var(--no-soft)", border: "1px solid var(--no-color)" }}
+              >
+                <span className="font-semibold">
+                  Balance (${availableBalance.toFixed(2)}) is below ${marginNum.toFixed(2)} margin
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCollateralModalOpen(true)}
+                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
+                >
+                  Deposit
+                </button>
+              </div>
+            ) : null}
 
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || marginInvalid}
               onClick={() => void handleOpenPerp()}
               className="volt-btn flex w-full items-center justify-center gap-2 py-3.5 text-sm shadow-md disabled:opacity-50"
             >
@@ -556,7 +702,7 @@ function PerpsContent() {
             </button>
 
             <div
-              className="space-y-1.5 border-t pt-3.5 text-xs"
+              className="space-y-1.5 border-t pt-3.5 text-xs tabular-nums"
               style={{ borderColor: "var(--border-color)" }}
             >
               <div className="flex justify-between">
@@ -571,7 +717,9 @@ function PerpsContent() {
               </div>
               <div className="flex justify-between">
                 <span style={{ color: "var(--text-secondary)" }}>Est. Liquidation Price</span>
-                <strong className="font-mono text-amber-400">${estLiqPrice.toFixed(2)}</strong>
+                <strong className="font-mono" style={{ color: "var(--no-color)" }}>
+                  ${estLiqPrice.toFixed(2)}
+                </strong>
               </div>
               <div className="flex justify-between">
                 <span style={{ color: "var(--text-secondary)" }}>Taker Fee (2 bps)</span>
@@ -585,9 +733,41 @@ function PerpsContent() {
   );
 }
 
+function PerpsSkeleton() {
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6" aria-busy="true" aria-label="Loading perpetual futures">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
+          <div className="volt-skeleton h-7 w-48" />
+          <div className="volt-skeleton h-4 w-72" />
+        </div>
+        <div className="volt-skeleton h-10 w-64" />
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-8">
+          <div className="volt-card p-5 space-y-4">
+            <div className="volt-skeleton h-8 w-40" />
+            <div className="volt-skeleton h-[210px] w-full" />
+          </div>
+          <div className="volt-card p-5">
+            <div className="volt-skeleton h-40 w-full" />
+          </div>
+        </div>
+        <div className="lg:col-span-4">
+          <div className="volt-card p-6 space-y-4">
+            <div className="volt-skeleton h-11 w-full" />
+            <div className="volt-skeleton h-12 w-full" />
+            <div className="volt-skeleton h-12 w-full" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PerpsPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-[1280px] p-8 text-sm">Loading perps...</div>}>
+    <Suspense fallback={<PerpsSkeleton />}>
       <PerpsContent />
     </Suspense>
   );
