@@ -833,6 +833,250 @@ pub mod zerowick_pm {
         pos.yield_earned_e6 = yield_earned_e6;
         Ok(())
     }
+
+    /// Publishes an immutable 2-hour off-chain matching Merkle commitment on-chain.
+    /// Authority-gated, O(1) space/compute, and `init`-only so published roots can never be rewritten.
+    #[allow(clippy::too_many_arguments)]
+    pub fn publish_batch_commitment(
+        ctx: Context<PublishBatchCommitment>,
+        batch_id: u64,
+        merkle_root: [u8; 32],
+        match_count: u32,
+        total_volume_e6: u64,
+        window_start: i64,
+        window_end: i64,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.authority.key() == ctx.accounts.global_config.authority,
+            VoltError::UnauthorizedKeeper
+        );
+        require!(window_end > window_start, VoltError::InvalidBatchWindow);
+        require!(
+            window_end.saturating_sub(window_start) <= 7_200,
+            VoltError::InvalidBatchWindow
+        );
+        if match_count > 0 {
+            require!(merkle_root != [0u8; 32], VoltError::InvalidMerkleRoot);
+        }
+
+        let now = Clock::get()?.unix_timestamp;
+        let batch = &mut ctx.accounts.match_batch_commitment;
+        batch.batch_id = batch_id;
+        batch.merkle_root = merkle_root;
+        batch.match_count = match_count;
+        batch.total_volume_e6 = total_volume_e6;
+        batch.window_start = window_start;
+        batch.window_end = window_end;
+        batch.published_at = now;
+        batch.authority = ctx.accounts.authority.key();
+        batch.bump = ctx.bumps.match_batch_commitment;
+        Ok(())
+    }
+
+    /// Proposes a round resolution with an explicit dispute window (`dispute_window_secs`).
+    /// Does not finalize `market_round` until the dispute window elapses, allowing safe invalidation.
+    pub fn propose_round_resolution(
+        ctx: Context<ProposeRoundResolution>,
+        dispute_window_secs: u32,
+        proposed_outcome_yes: bool,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.authority.key() == ctx.accounts.global_config.authority,
+            VoltError::UnauthorizedKeeper
+        );
+        require!(
+            (60..=604_800).contains(&dispute_window_secs),
+            VoltError::InvalidDisputeWindow
+        );
+        let now = Clock::get()?.unix_timestamp;
+        let round = &ctx.accounts.market_round;
+        require!(!round.resolved, VoltError::AlreadyResolved);
+        require!(now >= round.expiry_ts, VoltError::RoundNotExpired);
+
+        let res = &mut ctx.accounts.resolution_state;
+        require!(res.status == 0, VoltError::InvalidResolutionState);
+        res.round = round.key();
+        res.dispute_window_secs = dispute_window_secs;
+        res.proposed_ts = now;
+        res.dispute_deadline_ts = now
+            .checked_add(dispute_window_secs as i64)
+            .ok_or(VoltError::MathOverflow)?;
+        res.proposed_outcome_yes = proposed_outcome_yes;
+        res.status = 1; // Proposed
+        res.invalid_reason_code = 0;
+        res.bump = ctx.bumps.resolution_state;
+        Ok(())
+    }
+
+    /// Finalizes a proposed round resolution strictly after `dispute_deadline_ts`.
+    pub fn finalize_round_resolution(ctx: Context<FinalizeRoundResolution>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let res = &mut ctx.accounts.resolution_state;
+        require!(res.status == 1, VoltError::InvalidResolutionState);
+        require!(
+            now >= res.dispute_deadline_ts,
+            VoltError::DisputeWindowActive
+        );
+
+        let round = &mut ctx.accounts.market_round;
+        require!(!round.resolved, VoltError::AlreadyResolved);
+        round.outcome_yes = res.proposed_outcome_yes;
+        round.resolved = true;
+        round.yes_price_e6 = if round.outcome_yes { 1_000_000 } else { 0 };
+        res.status = 2; // Finalized
+        Ok(())
+    }
+
+    /// Marks an unresolved or disputed round as INVALID (`status = 3`), enabling 100% collateral refunds.
+    pub fn mark_round_invalid(
+        ctx: Context<MarkRoundInvalid>,
+        invalid_reason_code: u8,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.authority.key() == ctx.accounts.global_config.authority,
+            VoltError::UnauthorizedKeeper
+        );
+        require!(
+            (1..=3).contains(&invalid_reason_code),
+            VoltError::InvalidResolutionState
+        );
+        let round = &mut ctx.accounts.market_round;
+        require!(!round.resolved, VoltError::AlreadyResolved);
+
+        let res = &mut ctx.accounts.resolution_state;
+        require!(
+            res.status == 0 || res.status == 1,
+            VoltError::InvalidResolutionState
+        );
+        res.round = round.key();
+        res.status = 3; // Invalid
+        res.invalid_reason_code = invalid_reason_code;
+        res.bump = ctx.bumps.resolution_state;
+
+        round.resolved = true;
+        round.yes_price_e6 = 500_000;
+        Ok(())
+    }
+
+    /// Claims a 100% net collateral refund on a round marked INVALID.
+    /// Strict double-claim guard (`!pos.settled`); returns exact posted `margin_e6` with zero vault drain.
+    pub fn claim_invalid_refund(ctx: Context<ClaimInvalidRefund>) -> Result<()> {
+        let res = &ctx.accounts.resolution_state;
+        require!(res.status == 3, VoltError::RoundNotInvalid);
+
+        let pos = &mut ctx.accounts.user_position;
+        require!(!pos.settled, VoltError::AlreadySettled);
+        require!(pos.margin_e6 > 0, VoltError::ZeroAmount);
+
+        pos.settled = true;
+        pos.payout_e6 = pos.margin_e6;
+        pos.yield_earned_e6 = 0;
+        Ok(())
+    }
+
+    /// Opens a Fixed Max-Loss / Zero-Liquidation Catalyst position (gap-protected: max loss == posted collateral).
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_catalyst_position(
+        ctx: Context<OpenCatalystPosition>,
+        catalyst_id: [u8; 16],
+        position_nonce: u64,
+        side_yes: bool,
+        collateral_e6: u64,
+        entry_price_e6: u64,
+        expiry_ts: i64,
+    ) -> Result<()> {
+        require!(
+            (1_000_000..=50_000_000_000).contains(&collateral_e6),
+            VoltError::ZeroAmount
+        );
+        let now = Clock::get()?.unix_timestamp;
+        require!(expiry_ts > now, VoltError::InvalidDuration);
+
+        let (shares_e6, max_payout_e6, max_loss_e6, fee_e6) =
+            compute_catalyst_terms(collateral_e6, entry_price_e6)
+                .ok_or(VoltError::InvalidCatalystTerms)?;
+
+        let vault = &mut ctx.accounts.lp_vault;
+        let max_vault_liability = max_payout_e6.saturating_sub(collateral_e6);
+        require!(
+            max_vault_liability <= vault.total_assets_e6 / 20,
+            VoltError::InsufficientVaultAssets
+        );
+
+        vault.total_assets_e6 = vault
+            .total_assets_e6
+            .checked_add(fee_e6)
+            .ok_or(VoltError::MathOverflow)?;
+        vault.cumulative_lp_fees_e6 = vault.cumulative_lp_fees_e6.saturating_add(fee_e6);
+
+        ctx.accounts.global_config.total_volume_e6 = ctx
+            .accounts
+            .global_config
+            .total_volume_e6
+            .saturating_add(collateral_e6);
+        ctx.accounts.global_config.total_taker_fees_e6 = ctx
+            .accounts
+            .global_config
+            .total_taker_fees_e6
+            .saturating_add(fee_e6);
+
+        let pos = &mut ctx.accounts.catalyst_position;
+        pos.owner = ctx.accounts.owner.key();
+        pos.catalyst_id = catalyst_id;
+        pos.position_nonce = position_nonce;
+        pos.side_yes = side_yes;
+        pos.collateral_e6 = collateral_e6;
+        pos.max_loss_e6 = max_loss_e6;
+        pos.entry_price_e6 = entry_price_e6;
+        pos.shares_e6 = shares_e6;
+        pos.max_payout_e6 = max_payout_e6;
+        pos.expiry_ts = expiry_ts;
+        pos.opened_ts = now;
+        pos.settled = false;
+        pos.payout_e6 = 0;
+        pos.bump = ctx.bumps.catalyst_position;
+        Ok(())
+    }
+
+    /// Settles a Fixed Max-Loss Catalyst position (`outcome_code`: 0 = NO, 1 = YES, 2 = INVALID refund).
+    /// Authority-gated, single-settlement guard, zero gap bad-debt.
+    pub fn settle_catalyst_position(
+        ctx: Context<SettleCatalystPosition>,
+        outcome_code: u8,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.authority.key() == ctx.accounts.global_config.authority,
+            VoltError::UnauthorizedKeeper
+        );
+        let pos = &mut ctx.accounts.catalyst_position;
+        require!(!pos.settled, VoltError::AlreadySettled);
+
+        let (payout_e6, vault_delta) = compute_catalyst_settlement(
+            pos.collateral_e6,
+            pos.max_payout_e6,
+            pos.side_yes,
+            outcome_code,
+        )
+        .ok_or(VoltError::InvalidResolutionState)?;
+
+        let vault = &mut ctx.accounts.lp_vault;
+        if vault_delta < 0 {
+            let drain = (-vault_delta) as u64;
+            vault.total_assets_e6 = vault
+                .total_assets_e6
+                .checked_sub(drain)
+                .ok_or(VoltError::InsufficientVaultAssets)?;
+        } else if vault_delta > 0 {
+            vault.total_assets_e6 = vault
+                .total_assets_e6
+                .checked_add(vault_delta as u64)
+                .ok_or(VoltError::MathOverflow)?;
+        }
+
+        pos.settled = true;
+        pos.payout_e6 = payout_e6;
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -1064,6 +1308,123 @@ pub struct SettlePosition<'info> {
     pub user_position: Account<'info, UserPosition>,
 }
 
+#[derive(Accounts)]
+#[instruction(batch_id: u64)]
+pub struct PublishBatchCommitment<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(seeds = [b"global_config"], bump = global_config.bump)]
+    pub global_config: Account<'info, GlobalConfig>,
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + MatchBatchCommitment::INIT_SPACE,
+        seeds = [b"match_batch".as_ref(), &batch_id.to_le_bytes()],
+        bump
+    )]
+    pub match_batch_commitment: Account<'info, MatchBatchCommitment>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ProposeRoundResolution<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(seeds = [b"global_config"], bump = global_config.bump)]
+    pub global_config: Account<'info, GlobalConfig>,
+    pub market_round: Account<'info, MarketRound>,
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + RoundResolutionState::INIT_SPACE,
+        seeds = [b"resolution", market_round.key().as_ref()],
+        bump
+    )]
+    pub resolution_state: Account<'info, RoundResolutionState>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct FinalizeRoundResolution<'info> {
+    #[account(mut)]
+    pub market_round: Account<'info, MarketRound>,
+    #[account(
+        mut,
+        seeds = [b"resolution", market_round.key().as_ref()],
+        bump = resolution_state.bump,
+        constraint = resolution_state.round == market_round.key()
+    )]
+    pub resolution_state: Account<'info, RoundResolutionState>,
+}
+
+#[derive(Accounts)]
+pub struct MarkRoundInvalid<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(seeds = [b"global_config"], bump = global_config.bump)]
+    pub global_config: Account<'info, GlobalConfig>,
+    #[account(mut)]
+    pub market_round: Account<'info, MarketRound>,
+    #[account(
+        init_if_needed,
+        payer = authority,
+        space = 8 + RoundResolutionState::INIT_SPACE,
+        seeds = [b"resolution", market_round.key().as_ref()],
+        bump
+    )]
+    pub resolution_state: Account<'info, RoundResolutionState>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ClaimInvalidRefund<'info> {
+    pub owner: Signer<'info>,
+    pub market_round: Account<'info, MarketRound>,
+    #[account(
+        seeds = [b"resolution", market_round.key().as_ref()],
+        bump = resolution_state.bump,
+        constraint = resolution_state.round == market_round.key()
+    )]
+    pub resolution_state: Account<'info, RoundResolutionState>,
+    #[account(
+        mut,
+        has_one = owner,
+        constraint = user_position.round == market_round.key()
+    )]
+    pub user_position: Account<'info, UserPosition>,
+}
+
+#[derive(Accounts)]
+#[instruction(catalyst_id: [u8; 16], position_nonce: u64)]
+pub struct OpenCatalystPosition<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(mut, seeds = [b"global_config"], bump = global_config.bump)]
+    pub global_config: Account<'info, GlobalConfig>,
+    #[account(mut, seeds = [b"lp_vault"], bump = lp_vault.bump)]
+    pub lp_vault: Account<'info, LpVault>,
+    #[account(
+        init,
+        payer = owner,
+        space = 8 + CatalystPosition::INIT_SPACE,
+        seeds = [b"catalyst_pos", owner.key().as_ref(), catalyst_id.as_ref(), &position_nonce.to_le_bytes()],
+        bump
+    )]
+    pub catalyst_position: Account<'info, CatalystPosition>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SettleCatalystPosition<'info> {
+    pub authority: Signer<'info>,
+    #[account(seeds = [b"global_config"], bump = global_config.bump)]
+    pub global_config: Account<'info, GlobalConfig>,
+    #[account(mut, seeds = [b"lp_vault"], bump = lp_vault.bump)]
+    pub lp_vault: Account<'info, LpVault>,
+    #[account(mut)]
+    pub catalyst_position: Account<'info, CatalystPosition>,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct GlobalConfig {
@@ -1210,6 +1571,54 @@ pub struct PerpPosition {
     pub bump: u8,
 }
 
+#[account]
+#[derive(InitSpace)]
+pub struct MatchBatchCommitment {
+    pub batch_id: u64,
+    pub merkle_root: [u8; 32],
+    pub match_count: u32,
+    pub total_volume_e6: u64,
+    pub window_start: i64,
+    pub window_end: i64,
+    pub published_at: i64,
+    pub authority: Pubkey,
+    pub bump: u8,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct RoundResolutionState {
+    pub round: Pubkey,
+    pub dispute_window_secs: u32,
+    pub proposed_ts: i64,
+    pub dispute_deadline_ts: i64,
+    pub proposed_outcome_yes: bool,
+    /// 0 = Open, 1 = Proposed, 2 = Finalized, 3 = Invalid
+    pub status: u8,
+    /// 0 = None, 1 = OracleUnavailable, 2 = Postponed, 3 = AmbiguousOutcome
+    pub invalid_reason_code: u8,
+    pub bump: u8,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct CatalystPosition {
+    pub owner: Pubkey,
+    pub catalyst_id: [u8; 16],
+    pub position_nonce: u64,
+    pub side_yes: bool,
+    pub collateral_e6: u64,
+    pub max_loss_e6: u64,
+    pub entry_price_e6: u64,
+    pub shares_e6: u64,
+    pub max_payout_e6: u64,
+    pub expiry_ts: i64,
+    pub opened_ts: i64,
+    pub settled: bool,
+    pub payout_e6: u64,
+    pub bump: u8,
+}
+
 #[error_code]
 pub enum VoltError {
     #[msg("Invalid fee configuration")]
@@ -1266,4 +1675,33 @@ pub enum VoltError {
     RoundNotResolved,
     #[msg("Position already settled")]
     AlreadySettled,
+    #[msg("Invalid batch commitment window (must be 1..=7200s)")]
+    InvalidBatchWindow,
+    #[msg("Non-empty batch requires non-zero Merkle root")]
+    InvalidMerkleRoot,
+    #[msg("Invalid dispute window duration")]
+    InvalidDisputeWindow,
+    #[msg("Dispute window is still active")]
+    DisputeWindowActive,
+    #[msg("Invalid resolution state transition")]
+    InvalidResolutionState,
+    #[msg("Market round is not marked invalid")]
+    RoundNotInvalid,
+    #[msg("Invalid catalyst position terms")]
+    InvalidCatalystTerms,
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn test_preserved_pda_layouts_unchanged() {
+        // Strictly verify GlobalConfig and LpVault byte layouts never drift
+        assert_eq!(GlobalConfig::INIT_SPACE, 32 + 2 + 2 + 2 + 8 + 8 + 8 + 8 + 8 + 1);
+        assert_eq!(LpVault::INIT_SPACE, 8 + 8 + 8 + 8 + 8 + 1);
+        assert_eq!(MatchBatchCommitment::INIT_SPACE, 8 + 32 + 4 + 8 + 8 + 8 + 8 + 32 + 1);
+        assert_eq!(RoundResolutionState::INIT_SPACE, 32 + 4 + 8 + 8 + 1 + 1 + 1 + 1);
+        assert_eq!(CatalystPosition::INIT_SPACE, 32 + 16 + 8 + 1 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 1 + 8 + 1);
+    }
 }
