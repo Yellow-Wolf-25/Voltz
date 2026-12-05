@@ -312,7 +312,19 @@ export interface VoltzShieldRecord {
 
 // Optional hooks for seamless delegation when merged with Track 2A (`@contracts-engine`)
 interface ExtendedVoltEngine extends VoltEngine {
-  getCommitmentBatches?: () => MatchCommitmentBatch[];
+  getCommitmentBatches?: (limit?: number) => MatchCommitmentBatch[];
+  getMatchProof?: (
+    batchId: string,
+    matchId: string
+  ) => {
+    batchId: string;
+    matchId: string;
+    merkleRoot: string;
+    leafHash: string;
+    proof: MerkleProofStep[];
+    rawOrdersPruned: boolean;
+    onChainTxSig: string | null;
+  } | null;
   verifyMatchCommitment?: (params: {
     batchId: string;
     matchId?: string;
@@ -321,18 +333,23 @@ interface ExtendedVoltEngine extends VoltEngine {
   }) => {
     verified: boolean;
     batchId: string;
+    matchId?: string | null;
     merkleRoot: string;
     leafHash: string;
     computedRoot: string;
+    proofSteps?: number;
     rawOrdersPruned: boolean;
     onChainTxSig: string | null;
-  };
+  } | null;
+  getCatalystPositions?: (wallet?: string) => CatalystPositionRecord[];
   openCatalystPosition?: (params: {
     wallet: string;
     marketId: string;
     side: "YES" | "NO";
     collateralUsd: number;
-  }) => CatalystPositionRecord;
+    entryPrice: number;
+    auth?: Request["auth"];
+  }) => { position?: CatalystPositionRecord; account?: unknown } | CatalystPositionRecord;
   openPerpWithShield?: (params: {
     wallet: string;
     perpMarketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
@@ -341,6 +358,7 @@ interface ExtendedVoltEngine extends VoltEngine {
     perpLeverage: number;
     shieldSeriesId: string;
     shieldMarginUsd: number;
+    auth?: Request["auth"];
   }) => Record<string, unknown>;
 }
 
@@ -435,25 +453,38 @@ export function createV2FeaturesRouter(
   // 2. 2-Hour Match Commitment Proofs & Verifier — Public Read/Verify
   // --------------------------------------------------------------------------
   router.get("/commitments", (_req: Request, res: Response) => {
-    if (typeof extEngine.getCommitmentBatches === "function") {
-      const batches = extEngine.getCommitmentBatches();
-      res.json({ ok: true, batches });
-      return;
-    }
-    const batches: MatchCommitmentBatch[] = Array.from(commitmentBatches.values()).map(
+    const seededBatches: MatchCommitmentBatch[] = Array.from(commitmentBatches.values()).map(
       ({ leafHashesByMatchId: _l, proofsByMatchId: _p, rawMatches: _r, ...pub }) => pub
     );
+    const engineBatches =
+      typeof extEngine.getCommitmentBatches === "function"
+        ? extEngine.getCommitmentBatches()
+        : [];
+    const seen = new Set(engineBatches.map((b) => b.batchId));
+    const mergedBatches = [
+      ...engineBatches,
+      ...seededBatches.filter((b) => !seen.has(b.batchId)),
+    ];
     res.json({
       ok: true,
       intervalHours: 2,
       rawOrderRetentionDays: 15,
-      batches,
+      batches: mergedBatches,
     });
   });
 
   router.get("/commitments/:batchId/proof/:matchId", (req: Request, res: Response) => {
     const batchId = String(req.params.batchId || "").slice(0, 64);
     const matchId = String(req.params.matchId || "").slice(0, 64);
+
+    if (typeof extEngine.getMatchProof === "function") {
+      const engineProof = extEngine.getMatchProof(batchId, matchId);
+      if (engineProof) {
+        res.json({ ok: true, ...engineProof });
+        return;
+      }
+    }
+
     const batch = commitmentBatches.get(batchId);
     if (!batch) {
       res.status(404).json({ ok: false, error: `Commitment batch '${batchId}' not found` });
@@ -487,6 +518,26 @@ export function createV2FeaturesRouter(
       const customProof = Array.isArray(req.body?.proof)
         ? (req.body.proof as MerkleProofStep[])
         : undefined;
+
+      if (customProof && customProof.length > MAX_PROOF_DEPTH) {
+        throw new HttpStatusError(400, `Merkle proof depth exceeds maximum (${MAX_PROOF_DEPTH})`);
+      }
+
+      if (
+        typeof extEngine.verifyMatchCommitment === "function" &&
+        !commitmentBatches.has(batchId)
+      ) {
+        const engineRes = extEngine.verifyMatchCommitment({
+          batchId,
+          matchId,
+          leafHash: customLeafHash,
+          proof: customProof,
+        });
+        if (engineRes) {
+          res.json({ ok: true, ...engineRes });
+          return;
+        }
+      }
 
       const batch = commitmentBatches.get(batchId);
       if (!batch) {
@@ -536,6 +587,13 @@ export function createV2FeaturesRouter(
   router.get("/catalyst/positions", (req: Request, res: Response) => {
     const wallet =
       typeof req.query.wallet === "string" ? req.query.wallet.trim().slice(0, 48) : undefined;
+    if (typeof extEngine.getCatalystPositions === "function") {
+      res.json({
+        ok: true,
+        positions: extEngine.getCatalystPositions(wallet),
+      });
+      return;
+    }
     const filtered = wallet
       ? catalystPositions.filter((p) => p.wallet === wallet)
       : catalystPositions.slice(-50);
@@ -565,19 +623,42 @@ export function createV2FeaturesRouter(
         throw new HttpStatusError(409, `Market '${market.id}' is not open for new positions`);
       }
 
+      const entryPrice = side === "YES" ? market.yesPrice : market.noPrice;
+
       if (typeof extEngine.openCatalystPosition === "function") {
-        const position = extEngine.openCatalystPosition({
+        const raw = extEngine.openCatalystPosition({
           wallet: req.auth!.wallet,
           marketId: market.id,
           side,
           collateralUsd,
+          entryPrice,
+          auth: req.auth,
         });
+        const position =
+          raw && typeof raw === "object" && "position" in raw && raw.position
+            ? raw.position
+            : (raw as CatalystPositionRecord);
         onMutate?.();
         res.json({ ok: true, position });
         return;
       }
 
-      const entryPrice = side === "YES" ? market.yesPrice : market.noPrice;
+      const account = engine.getOrCreateAuthenticatedWallet(req.auth!.wallet);
+      if (account.activeMode === "DEMO" && !account.demoUnlocked) {
+        throw new HttpStatusError(
+          402,
+          "Demo Mode is locked — unlock Demo Mode or switch to Real Devnet mode before opening positions."
+        );
+      }
+      const availableUsd =
+        account.activeMode === "DEMO" ? account.demoBalanceUsd : account.liveBalanceUsd;
+      if (availableUsd + 1e-6 < collateralUsd) {
+        throw new HttpStatusError(
+          400,
+          `Insufficient balance ($${availableUsd.toFixed(2)} available, $${collateralUsd.toFixed(2)} required).`
+        );
+      }
+
       const shares = Number((collateralUsd / entryPrice).toFixed(4));
       const maxPayoutUsd = Number(shares.toFixed(2));
 
