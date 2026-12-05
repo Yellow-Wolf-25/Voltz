@@ -1,12 +1,28 @@
 import type { Metadata } from "next";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SolanaProviders } from "@/components/SolanaProviders";
 import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Voltz — 5m/15m/1h Leveraged Predictions & Crypto Perps on Solana",
+  title: "Voltz — Event Prediction Markets & Crypto Perps on Solana",
   description:
-    "Clean, fast prediction markets (BTC, ETH, SOL 5m/15m/1h with up to 10x leverage) and 50x Perpetuals on Solana. 0% Maker fees, boundary-safe taker fees, 6.8% APY yield-bearing collateral, and instant Gmail login.",
+    "Zero-liquidation IPO, Hackathon & Catalyst prediction markets, 5m/15m/1h crypto rounds, and up to 50x Perpetuals on Solana under one unified share-accounted vault.",
 };
 
 export default function RootLayout({
@@ -15,16 +31,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
-      <body className="min-h-screen antialiased">
+    <html
+      lang="en"
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="flex min-h-screen flex-col antialiased">
         <a href="#main-content" className="skip-to-content">
           Skip to main content
         </a>
         <SolanaProviders>
           <Navbar />
-          <main id="main-content" className="min-w-0">
+          <main id="main-content" className="min-w-0 flex-1">
             {children}
           </main>
+          <Footer />
         </SolanaProviders>
       </body>
     </html>
