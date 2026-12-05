@@ -4,9 +4,35 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Shield, ShieldCheck, Zap } from "lucide-react";
 import { BACKEND_URL, useVolt } from "@/context/VoltContext";
 import { VoltzShieldPosition } from "@/lib/types";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+  Tabs,
+} from "@/components/ui";
 
 type PerpMarketId = "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
 type ShieldWindow = "5M" | "15M" | "1H";
+
+const MARKET_TABS: Array<{ value: PerpMarketId; label: string }> = [
+  { value: "SOL-PERP", label: "SOL" },
+  { value: "ETH-PERP", label: "ETH" },
+  { value: "BTC-PERP", label: "BTC" },
+];
+
+const WINDOW_TABS: Array<{ value: ShieldWindow; label: string }> = [
+  { value: "5M", label: "5m" },
+  { value: "15M", label: "15m" },
+  { value: "1H", label: "1h" },
+];
 
 export function PerpShieldPanel() {
   const { state, activeWallet, authedPost, refreshState, showToast } = useVolt();
@@ -66,6 +92,9 @@ export function PerpShieldPanel() {
     : 0.5;
   const estShieldPayout = shieldPrice > 0 ? parsedShieldMargin / shieldPrice : 0;
 
+  const perpMarginError = parsedPerpMargin < 5 ? "Minimum $5.00 perp margin" : null;
+  const shieldMarginError = parsedShieldMargin < 1 ? "Minimum $1.00 shield collateral" : null;
+
   const handleOpenShield = async (e: React.FormEvent) => {
     e.preventDefault();
     if (parsedPerpMargin < 5 || parsedShieldMargin < 1) {
@@ -96,255 +125,273 @@ export function PerpShieldPanel() {
   };
 
   return (
-    <section
-      aria-label="1-Click Voltz Shield Perp Hedge"
-      className="volt-card p-5 sm:p-6"
-    >
-      {/* Header */}
-      <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-[var(--volt-border)] bg-[var(--volt-soft)] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[var(--volt-text-accent)]">
-            <Shield className="h-3.5 w-3.5" />
-            1-Click Voltz Shield
-          </div>
-          <h2 className="text-lg font-bold text-[var(--text-primary)] sm:text-xl">
-            Atomic Perp + Short-Window Prediction Hedge
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Pair any leveraged perpetual with an opposite 5m/15m/1h prediction shield in one atomic order to buffer sudden wicks.
-          </p>
-        </div>
-        {selectedPerp && (
-          <div className="volt-surface-elevated rounded-xl px-3.5 py-2 text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              {selectedPerp.marketId} Mark
+    <section aria-label="1-Click Voltz Shield Perp Hedge">
+      <Card padding="lg" className="space-y-6">
+        <CardHeader
+          kicker="ATOMIC CROSS-PRODUCT HEDGE"
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Shield className="h-4 w-4 text-[var(--accent-sage)]" strokeWidth={1.6} />
+              1-Click Voltz Shield
+            </span>
+          }
+          subtitle="Pair a leveraged perpetual with an opposite short-window prediction shield in one atomic order—with automatic leg-2 rollback if either leg fails."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="sage" dot>
+                Rollback Protected
+              </Badge>
+              {selectedPerp && (
+                <Badge variant="default">
+                  {selectedPerp.marketId} ${selectedPerp.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                </Badge>
+              )}
             </div>
-            <div className="font-mono text-base font-bold text-[var(--text-primary)]">
-              ${selectedPerp.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        )}
-      </div>
+          }
+        />
 
-      <form onSubmit={handleOpenShield} className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Leg 1: Perpetual Position */}
-          <div className="volt-surface-elevated space-y-3 rounded-2xl p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Leg 1 · Perpetual Position
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                Notional ${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-              </span>
-            </div>
+        <form onSubmit={handleOpenShield} className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Leg 1: Perpetual Position */}
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+                  Leg 1 · Perpetual Position
+                </span>
+                <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                  Notional ${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                </span>
+              </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              {(["SOL-PERP", "ETH-PERP", "BTC-PERP"] as const).map((mkt) => (
-                <button
-                  key={mkt}
-                  type="button"
-                  onClick={() => setPerpMarketId(mkt)}
-                  className={`rounded-lg border py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-[var(--volt)] ${
-                    perpMarketId === mkt
-                      ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
-                      : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                  }`}
+              <Tabs
+                items={MARKET_TABS}
+                value={perpMarketId}
+                onChange={setPerpMarketId}
+                size="sm"
+                fullWidth
+                ariaLabel="Select perpetual market for Voltz Shield"
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant={perpSide === "LONG" ? "yes" : "secondary"}
+                  size="sm"
+                  fullWidth
+                  aria-pressed={perpSide === "LONG"}
+                  onClick={() => setPerpSide("LONG")}
                 >
-                  {mkt.replace("-PERP", "")}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPerpSide("LONG")}
-                className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                  perpSide === "LONG"
-                    ? "border-[var(--yes-color)] bg-[var(--yes-soft)] text-[var(--yes-color)]"
-                    : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                }`}
-              >
-                <ArrowUpRight className="h-4 w-4" />
-                LONG
-              </button>
-              <button
-                type="button"
-                onClick={() => setPerpSide("SHORT")}
-                className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                  perpSide === "SHORT"
-                    ? "border-[var(--no-color)] bg-[var(--no-soft)] text-[var(--no-color)]"
-                    : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                }`}
-              >
-                <ArrowDownRight className="h-4 w-4" />
-                SHORT
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="shield-perp-margin"
-                  className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]"
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  Long
+                </Button>
+                <Button
+                  variant={perpSide === "SHORT" ? "no" : "secondary"}
+                  size="sm"
+                  fullWidth
+                  aria-pressed={perpSide === "SHORT"}
+                  onClick={() => setPerpSide("SHORT")}
                 >
-                  Perp Margin (USD)
-                </label>
-                <input
+                  <ArrowDownRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  Short
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input
                   id="shield-perp-margin"
                   type="number"
                   min={5}
                   max={50000}
                   step="5"
+                  label="Perp Margin"
+                  prefix="$"
+                  suffix="USD"
+                  mono
                   value={perpMarginUsd}
                   onChange={(e) => setPerpMarginUsd(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--volt)] focus:outline-none"
+                  error={perpMarginError}
+                />
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <label
+                      htmlFor="shield-perp-leverage"
+                      className="font-medium text-[var(--text-secondary)]"
+                    >
+                      Leverage
+                    </label>
+                    <Badge variant="ivory">{perpLeverage}x</Badge>
+                  </div>
+                  <div className="flex h-[42px] items-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3">
+                    <input
+                      id="shield-perp-leverage"
+                      type="range"
+                      min={1}
+                      max={50}
+                      value={perpLeverage}
+                      onChange={(e) => setPerpLeverage(Number(e.target.value))}
+                      className="w-full accent-[var(--text-primary)] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Leg 2: Auto-Opposite Prediction Shield */}
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
+                  Leg 2 · Auto-Opposite Shield
+                </span>
+                <Badge variant={shieldSide === "NO" ? "no" : "yes"}>
+                  {shieldSeriesId} · {shieldSide}
+                </Badge>
+              </div>
+
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {perpSide === "LONG"
+                  ? `Cushions your ${perpMarketId} LONG against sudden downside wicks: pays out automatically in USDC if ${assetPrefix} closes below strike at ${shieldWindow} expiry. Max shield loss is capped at collateral.`
+                  : `Cushions your ${perpMarketId} SHORT against upside squeezes: pays out automatically in USDC if ${assetPrefix} closes above strike at ${shieldWindow} expiry. Max shield loss is capped at collateral.`}
+              </p>
+
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-[var(--text-secondary)]">
+                  Protection Window
+                </div>
+                <Tabs
+                  items={WINDOW_TABS}
+                  value={shieldWindow}
+                  onChange={setShieldWindow}
+                  size="sm"
+                  fullWidth
+                  ariaLabel="Select shield protection window"
                 />
               </div>
-              <div>
-                <label
-                  htmlFor="shield-perp-leverage"
-                  className="mb-1 flex justify-between text-[11px] font-semibold text-[var(--text-secondary)]"
-                >
-                  <span>Leverage</span>
-                  <span className="font-mono text-[var(--volt-text-accent)]">{perpLeverage}x</span>
-                </label>
-                <input
-                  id="shield-perp-leverage"
-                  type="range"
-                  min={1}
-                  max={50}
-                  value={perpLeverage}
-                  onChange={(e) => setPerpLeverage(Number(e.target.value))}
-                  className="mt-2 w-full accent-[var(--volt)]"
-                />
-              </div>
-            </div>
-          </div>
 
-          {/* Leg 2: Opposite Prediction Shield */}
-          <div className="volt-surface-elevated space-y-3 rounded-2xl p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Leg 2 · Auto-Opposite Shield
-              </span>
-              <span
-                className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                  shieldSide === "NO"
-                    ? "bg-[var(--no-soft)] text-[var(--no-color)]"
-                    : "bg-[var(--yes-soft)] text-[var(--yes-color)]"
-                }`}
-              >
-                {shieldSeriesId} · {shieldSide}
-              </span>
-            </div>
-
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              {perpSide === "LONG"
-                ? `Protects your ${perpMarketId} LONG against sudden drops: pays out if ${assetPrefix} closes below strike at ${shieldWindow} expiry.`
-                : `Protects your ${perpMarketId} SHORT against squeezes: pays out if ${assetPrefix} closes above strike at ${shieldWindow} expiry.`}
-            </p>
-
-            <div>
-              <span className="mb-1.5 block text-[11px] font-semibold text-[var(--text-secondary)]">
-                Shield Window
-              </span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["5M", "15M", "1H"] as const).map((win) => (
-                  <button
-                    key={win}
-                    type="button"
-                    onClick={() => setShieldWindow(win)}
-                    className={`rounded-lg border py-1.5 text-xs font-bold transition ${
-                      shieldWindow === win
-                        ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
-                        : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    {win}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="shield-hedge-margin"
-                className="mb-1 block text-[11px] font-semibold text-[var(--text-secondary)]"
-              >
-                Shield Hedge Collateral (USD)
-              </label>
-              <input
+              <Input
                 id="shield-hedge-margin"
                 type="number"
                 min={1}
                 max={25000}
                 step="5"
+                label="Shield Collateral (Max Loss Capped)"
+                prefix="$"
+                suffix="USDC"
+                mono
                 value={shieldMarginUsd}
                 onChange={(e) => setShieldMarginUsd(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--volt)] focus:outline-none"
+                error={shieldMarginError}
               />
-            </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] px-3 py-2 text-xs">
-              <span className="text-[var(--text-secondary)]">Est. Shield Payout on Wick</span>
-              <span className="font-mono font-bold text-[var(--yes-color)]">
-                +${estShieldPayout.toFixed(2)} USDC
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Execution Footer */}
-        <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 sm:flex-row sm:items-center">
-          <div className="space-y-0.5 text-xs">
-            <div className="font-semibold text-[var(--text-primary)]">
-              Combined Atomic Margin:{" "}
-              <span className="font-mono text-[var(--volt-text-accent)]">
-                ${totalMargin.toFixed(2)} USD
-              </span>
-            </div>
-            <div className="text-[var(--text-secondary)]">
-              Atomic execution with automatic rollback if either leg fails.
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="volt-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm disabled:opacity-60"
-          >
-            <Zap className="h-4 w-4" />
-            {submitting ? "Executing Voltz Shield..." : "Activate 1-Click Voltz Shield"}
-          </button>
-        </div>
-      </form>
-
-      {/* Recently Activated Shields */}
-      {shields.length > 0 && (
-        <div className="mt-5 border-t border-[var(--border-color)] pt-4">
-          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-            <ShieldCheck className="h-4 w-4 text-[var(--yes-color)]" />
-            Active Voltz Shields ({shields.length})
-          </div>
-          <div className="space-y-2">
-            {shields.slice(0, 4).map((sh) => (
-              <div
-                key={sh.shieldId}
-                className="volt-surface-elevated flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs"
-              >
-                <span className="font-medium text-[var(--text-primary)]">
-                  {sh.protectedDownsideSummary}
-                </span>
-                <span className="font-mono font-semibold text-[var(--volt-text-accent)]">
-                  Total ${sh.totalMarginUsd.toFixed(2)}
+              <div className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs tabular-nums">
+                <span className="text-[var(--text-secondary)]">Est. Shield Payout on Wick</span>
+                <span className="font-mono font-semibold text-[var(--yes-color)]">
+                  +${estShieldPayout.toFixed(2)} USDC
                 </span>
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-      )}
+
+          {/* Atomic Execution Bar */}
+          <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 sm:flex-row sm:items-center">
+            <div className="space-y-1 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-[var(--text-primary)] font-medium tabular-nums">
+                <span>Combined Atomic Margin</span>
+                <span className="font-mono text-sm font-semibold">
+                  ${totalMargin.toFixed(2)} USDC
+                </span>
+                <span className="text-[var(--text-muted)]">
+                  (${parsedPerpMargin.toFixed(0)} Perp + ${parsedShieldMargin.toFixed(0)} Shield)
+                </span>
+              </div>
+              <p className="text-[var(--text-muted)]">
+                Pre-flight margin check + atomic rollback preserves vault conservation if either leg fails.
+              </p>
+            </div>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              disabled={Boolean(perpMarginError) || Boolean(shieldMarginError)}
+            >
+              <Zap className="h-4 w-4" strokeWidth={1.8} />
+              {submitting ? "Executing Voltz Shield..." : "Activate 1-Click Voltz Shield"}
+            </Button>
+          </div>
+        </form>
+
+        {/* Active Voltz Shields List */}
+        {shields.length > 0 && (
+          <div className="border-t border-[var(--border-hairline)] pt-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--yes-color)]" strokeWidth={1.8} />
+                Active Voltz Shields ({shields.length})
+              </div>
+            </div>
+
+            <div className="hidden md:block">
+              <Table>
+                <TableHead>
+                  <tr>
+                    <TableHeaderCell>Perp Leg</TableHeaderCell>
+                    <TableHeaderCell>Shield Leg</TableHeaderCell>
+                    <TableHeaderCell>Protection Summary</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Total Margin</TableHeaderCell>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {shields.slice(0, 5).map((sh) => (
+                    <TableRow key={sh.shieldId} interactive>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={sh.perpSide === "LONG" ? "yes" : "no"}>
+                            {sh.perpSide} {sh.perpLeverage}x
+                          </Badge>
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {sh.perpMarketId}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={sh.shieldSide === "NO" ? "no" : "yes"}>
+                          {sh.shieldSeriesId} · {sh.shieldSide}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-[var(--text-secondary)]">
+                        {sh.protectedDownsideSummary}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-medium text-[var(--text-primary)]">
+                        ${sh.totalMarginUsd.toFixed(2)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="space-y-2 md:hidden">
+              {shields.slice(0, 5).map((sh) => (
+                <div
+                  key={sh.shieldId}
+                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 space-y-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={sh.perpSide === "LONG" ? "yes" : "no"}>
+                      {sh.perpSide} {sh.perpLeverage}x {sh.perpMarketId}
+                    </Badge>
+                    <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
+                      ${sh.totalMarginUsd.toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="text-[var(--text-secondary)]">{sh.protectedDownsideSummary}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
     </section>
   );
 }

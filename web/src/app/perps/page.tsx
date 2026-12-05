@@ -1,105 +1,231 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useId, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Layers, Zap } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Layers,
+  ShieldAlert,
+  Zap,
+} from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
 import { PerpMarketState } from "@/lib/types";
 import { PerpShieldPanel } from "@/components/PerpShieldPanel";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  ChartWrapper,
+  Input,
+  Skeleton,
+  SkeletonCard,
+  SkeletonTable,
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from "@/components/ui";
+
+type PerpMarketId = "SOL-PERP" | "BTC-PERP" | "ETH-PERP";
 
 function PerpChart({ perp }: { perp: PerpMarketState }) {
-  const pts = perp.priceHistory.length > 1
-    ? perp.priceHistory
-    : [
-        { ts: Date.now() - 2000, price: perp.markPrice },
-        { ts: Date.now(), price: perp.markPrice },
-      ];
-  const w = 680;
-  const h = 225;
-  const pad = 18;
+  const gradId = useId().replace(/:/g, "");
+  const pts =
+    perp.priceHistory.length > 1
+      ? perp.priceHistory
+      : [
+          { ts: 0, price: perp.markPrice },
+          { ts: 1, price: perp.markPrice },
+        ];
+
+  const w = 720;
+  const h = 232;
+  const padLeft = 14;
+  const padRight = 64;
+  const padTop = 18;
+  const padBottom = 18;
+
   const vals = pts.map((p) => p.price);
   const minV = Math.min(...vals);
   const maxV = Math.max(...vals);
-  const span = Math.max(perp.markPrice * 0.0008, (maxV - minV) * 1.2);
+  const span = Math.max(perp.markPrice * 0.001, (maxV - minV) * 1.25);
   const low = (minV + maxV) / 2 - span / 2;
+  const high = low + span;
 
-  const pathD = pts
-    .map((p, i) => {
-      const x = pad + (i / Math.max(1, pts.length - 1)) * (w - 2 * pad);
-      const y = pad + (1 - Math.max(0, Math.min(1, (p.price - low) / span))) * (h - 2 * pad);
-      return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+
+  const coords = pts.map((p, i) => {
+    const x = padLeft + (i / Math.max(1, pts.length - 1)) * plotW;
+    const norm = Math.max(0, Math.min(1, (p.price - low) / span));
+    const y = padTop + (1 - norm) * plotH;
+    return { x, y, price: p.price };
+  });
+
+  const pathD = coords
+    .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(" ");
 
+  const areaD = `${pathD} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - padBottom).toFixed(
+    1
+  )} L ${coords[0].x.toFixed(1)} ${(h - padBottom).toFixed(1)} Z`;
+
+  const lastPt = coords[coords.length - 1];
   const up = perp.change24hPct >= 0;
+  const strokeColor = up ? "var(--yes-color)" : "var(--no-color)";
+
+  const gridLevels = [0, 0.33, 0.66, 1].map((t) => ({
+    y: padTop + t * plotH,
+    price: high - t * span,
+  }));
+
+  const totalOiUsd = perp.openInterestLongUsd + perp.openInterestShortUsd;
 
   return (
-    <div className="volt-card p-5 space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-            {perp.title} • Live Mark Price
+    <ChartWrapper
+      kicker="PERPETUAL MARK ORACLE"
+      title={perp.title}
+      price={`$${perp.markPrice.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`}
+      delta={`${up ? "+" : ""}${perp.change24hPct.toFixed(2)}%`}
+      deltaPositive={up}
+      headerRight={
+        <div className="flex flex-wrap items-center divide-x divide-[var(--border-hairline)] rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] text-xs tabular-nums">
+          <div className="px-3 py-1.5">
+            <div className="text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              Index
+            </div>
+            <div className="font-mono font-medium text-[var(--text-primary)]">
+              ${perp.indexPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
           </div>
-          <div className="mt-0.5 flex items-baseline gap-2.5">
-            <span className="font-mono text-3xl font-extrabold">
-              ${perp.markPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-            <span
-              className="rounded-md px-2 py-0.5 font-mono text-xs font-bold"
+          <div className="px-3 py-1.5">
+            <div className="text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              1h Funding
+            </div>
+            <div
+              className="font-mono font-medium"
               style={{
-                backgroundColor: up ? "var(--yes-soft)" : "var(--no-soft)",
-                color: up ? "var(--yes-color)" : "var(--no-color)",
+                color:
+                  perp.fundingRateHourlyPct >= 0 ? "var(--yes-color)" : "var(--no-color)",
               }}
             >
-              {up ? "+" : ""}
-              {perp.change24hPct.toFixed(2)}%
+              {perp.fundingRateHourlyPct >= 0 ? "+" : ""}
+              {perp.fundingRateHourlyPct.toFixed(4)}%
+            </div>
+          </div>
+          <div className="px-3 py-1.5">
+            <div className="text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+              Open Interest
+            </div>
+            <div className="font-mono font-medium text-[var(--text-primary)]">
+              ${(totalOiUsd / 1_000_000).toFixed(2)}M
+            </div>
+          </div>
+        </div>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <span>
+              24h Vol{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                ${(perp.volume24hUsd / 1_000_000).toFixed(2)}M
+              </strong>
+            </span>
+            <span>
+              Max Leverage{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                {perp.maxLeverage}x
+              </strong>
+            </span>
+            <span>
+              Maint. Margin{" "}
+              <strong className="font-mono text-[var(--text-primary)]">2.50%</strong>
             </span>
           </div>
+          <span className="text-[11px] text-[var(--text-muted)]">
+            Index-price liquidations · Unified Solana Vault
+          </span>
         </div>
-
-        <div className="flex flex-wrap gap-4 sm:gap-5 text-xs tabular-nums">
-          <div>
-            <div style={{ color: "var(--text-muted)" }}>Index Price</div>
-            <div className="font-mono font-bold">${perp.indexPrice.toFixed(2)}</div>
-          </div>
-          <div>
-            <div style={{ color: "var(--text-muted)" }}>1h Funding</div>
-            <div className="font-mono font-bold">
-              {perp.fundingRateHourlyPct >= 0 ? "+" : ""}
-              {perp.fundingRateHourlyPct}%
-            </div>
-          </div>
-          <div>
-            <div style={{ color: "var(--text-muted)" }}>Open Interest</div>
-            <div className="font-mono font-bold">
-              ${((perp.openInterestLongUsd + perp.openInterestShortUsd) / 1_000_000).toFixed(2)}M
-            </div>
-          </div>
-        </div>
-      </div>
-
+      }
+    >
       <svg
         role="img"
         aria-label={`${perp.marketId} live mark price chart currently $${perp.markPrice.toFixed(2)}`}
         viewBox={`0 0 ${w} ${h}`}
-        className="h-[195px] sm:h-[210px] w-full"
+        className="h-[210px] sm:h-[232px] w-full overflow-visible"
       >
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.18" />
+            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
+
+        {/* Subtle 1px horizontal gridlines & price axis */}
+        {gridLevels.map((g, idx) => (
+          <g key={idx}>
+            <line
+              x1={padLeft}
+              y1={g.y}
+              x2={w - padRight}
+              y2={g.y}
+              stroke="var(--border-hairline)"
+              strokeWidth="1"
+            />
+            <text
+              x={w - padRight + 8}
+              y={g.y + 3.5}
+              fill="var(--text-muted)"
+              fontSize="10"
+              fontFamily="var(--font-mono)"
+            >
+              ${g.price >= 1000 ? g.price.toFixed(0) : g.price.toFixed(2)}
+            </text>
+          </g>
+        ))}
+
+        {/* Live mark price dashed hairline */}
+        <line
+          x1={padLeft}
+          y1={lastPt.y}
+          x2={w - padRight}
+          y2={lastPt.y}
+          stroke="var(--border-strong)"
+          strokeWidth="1"
+          strokeDasharray="3 4"
+        />
+
+        {/* Area fill & price stroke */}
+        <path d={areaD} fill={`url(#${gradId})`} />
         <path
           d={pathD}
           fill="none"
-          stroke={up ? "var(--yes-color)" : "var(--no-color)"}
-          strokeWidth="2.8"
+          stroke={strokeColor}
+          strokeWidth="2"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
+
+        {/* Live terminal point */}
+        <circle cx={lastPt.x} cy={lastPt.y} r="6" fill={strokeColor} opacity="0.2" />
+        <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={strokeColor} />
       </svg>
-    </div>
+    </ChartWrapper>
   );
 }
 
 function PerpsContent() {
   const searchParams = useSearchParams();
-  const initialMkt =
-    (searchParams.get("m") as "SOL-PERP" | "BTC-PERP" | "ETH-PERP") || "SOL-PERP";
+  const initialMkt = (searchParams.get("m") as PerpMarketId) || "SOL-PERP";
 
   const {
     state,
@@ -116,7 +242,9 @@ function PerpsContent() {
     refreshState,
   } = useVolt();
 
-  const [marketId, setMarketId] = useState<"SOL-PERP" | "BTC-PERP" | "ETH-PERP">(initialMkt);
+  const [marketId, setMarketId] = useState<PerpMarketId>(
+    initialMkt === "BTC-PERP" || initialMkt === "ETH-PERP" ? initialMkt : "SOL-PERP"
+  );
   const [side, setSide] = useState<"LONG" | "SHORT">("LONG");
   const [marginUsd, setMarginUsd] = useState<string>("50");
   const [leverage, setLeverage] = useState<number>(10);
@@ -142,9 +270,20 @@ function PerpsContent() {
   const feeUsd = notionalUsd * (perp.takerFeeBps / 10000);
   const liqMove = Math.max(0.008, 1 / leverage - 0.025);
   const estLiqPrice =
-    side === "LONG"
-      ? perp.markPrice * (1 - liqMove)
-      : perp.markPrice * (1 + liqMove);
+    side === "LONG" ? perp.markPrice * (1 - liqMove) : perp.markPrice * (1 + liqMove);
+
+  const maxBidSize = useMemo(
+    () => Math.max(1e-6, ...perp.orderbook.bids.slice(0, 6).map((b) => b.sizeAsset)),
+    [perp.orderbook.bids]
+  );
+  const maxAskSize = useMemo(
+    () => Math.max(1e-6, ...perp.orderbook.asks.slice(0, 6).map((a) => a.sizeAsset)),
+    [perp.orderbook.asks]
+  );
+
+  const bestBid = perp.orderbook.bids[0]?.price ?? perp.markPrice;
+  const bestAsk = perp.orderbook.asks[0]?.price ?? perp.markPrice;
+  const spreadBps = bestBid > 0 ? ((bestAsk - bestBid) / bestBid) * 10_000 : 0;
 
   async function handleOpenPerp() {
     if (!Number.isFinite(marginNum) || marginNum < 5) {
@@ -238,7 +377,7 @@ function PerpsContent() {
           return;
         }
         await refreshState();
-        showToast("ok", `Closed Perp — $${json.payoutUsd.toFixed(2)} returned to balance!`);
+        showToast("ok", `Closed Perp — $${json.payoutUsd.toFixed(2)} returned to balance.`);
       } else {
         setState((prev) => ({
           ...prev,
@@ -265,504 +404,597 @@ function PerpsContent() {
   const marginInvalid = !Number.isFinite(marginNum) || marginNum < 5;
   const tpNum = tpPrice ? Number(tpPrice) : null;
   const slNum = slPrice ? Number(slPrice) : null;
-  const tpWarning =
+  const tpError =
     tpNum !== null &&
     Number.isFinite(tpNum) &&
-    ((side === "LONG" && tpNum <= perp.markPrice) || (side === "SHORT" && tpNum >= perp.markPrice));
-  const slWarning =
+    ((side === "LONG" && tpNum <= perp.markPrice) ||
+      (side === "SHORT" && tpNum >= perp.markPrice))
+      ? `Must be ${side === "LONG" ? "above" : "below"} $${perp.markPrice.toFixed(2)}`
+      : null;
+  const slError =
     slNum !== null &&
     Number.isFinite(slNum) &&
-    ((side === "LONG" && slNum >= perp.markPrice) || (side === "SHORT" && slNum <= perp.markPrice));
+    ((side === "LONG" && slNum >= perp.markPrice) ||
+      (side === "SHORT" && slNum <= perp.markPrice))
+      ? `Must be ${side === "LONG" ? "below" : "above"} $${perp.markPrice.toFixed(2)}`
+      : null;
   const needsDemoUnlock = activeMode === "DEMO" && !demoUnlocked;
   const needsDeposit =
     backendLive && activeMode === "DEVNET_LIVE" && !marginInvalid && availableBalance < marginNum;
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6">
-      {/* Top Market Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Perpetual Futures</h1>
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            SOL, BTC &amp; ETH Perpetuals up to 50x • 0% Maker / 0.02% Taker • Unified Solana Vault
-          </p>
+    <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+      {/* Editorial Terminal Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-[var(--border-hairline)] pb-6">
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+            SOLANA PERPETUAL DESK · 0% MAKER / 2 BPS TAKER
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.03em] leading-tight text-[var(--text-primary)]">
+            Perpetual Futures{" "}
+            <span className="text-[var(--text-secondary)]">up to 50x leverage</span>
+          </h1>
         </div>
 
-        <div
-          role="group"
-          aria-label="Select perpetual market"
-          className="flex gap-1 rounded-xl p-1 text-xs font-extrabold"
-          style={{ backgroundColor: "var(--bg-surface)", border: "1px solid var(--border-color)" }}
-        >
-          {(["SOL-PERP", "BTC-PERP", "ETH-PERP"] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={marketId === id}
-              onClick={() => setMarketId(id)}
-              className="rounded-lg px-3.5 sm:px-4 py-2 transition cursor-pointer"
-              style={
-                marketId === id
-                  ? { backgroundColor: "var(--volt)", color: "#09090B" }
-                  : { color: "var(--text-secondary)" }
-              }
-            >
-              {id}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <Badge variant={backendLive ? "yes" : "default"} dot>
+            {backendLive ? "Engine Live" : "Oracle Feed"}
+          </Badge>
+          <Badge variant="default">
+            Avail. ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </Badge>
         </div>
       </div>
 
-      {/* Main Layout */}
+      {/* Compact Top Market Ticker Strip */}
+      <Card padding="none" className="overflow-hidden">
+        <div
+          role="tablist"
+          aria-label="Select perpetual market"
+          className="grid grid-cols-1 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        >
+          {state.perpMarkets.map((m) => {
+            const active = m.marketId === perp.marketId;
+            const positive = m.change24hPct >= 0;
+            const oiM = ((m.openInterestLongUsd + m.openInterestShortUsd) / 1_000_000).toFixed(2);
+            return (
+              <button
+                key={m.marketId}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMarketId(m.marketId)}
+                className={[
+                  "relative flex items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 cursor-pointer",
+                  active
+                    ? "bg-[var(--bg-subtle)]"
+                    : "bg-transparent hover:bg-[var(--bg-elevated)]/60",
+                ].join(" ")}
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[13px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
+                      {m.marketId}
+                    </span>
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {m.maxLeverage}x
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] font-mono tabular-nums">
+                    OI ${oiM}M · Fund {m.fundingRateHourlyPct >= 0 ? "+" : ""}
+                    {m.fundingRateHourlyPct.toFixed(3)}%
+                  </div>
+                </div>
+
+                <div className="text-right space-y-1 shrink-0">
+                  <div className="font-mono text-sm font-medium text-[var(--text-primary)] tabular-nums">
+                    ${m.markPrice.toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </div>
+                  <Badge variant={positive ? "yes" : "no"}>
+                    {positive ? "+" : ""}
+                    {m.change24hPct.toFixed(2)}%
+                  </Badge>
+                </div>
+
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--text-primary)]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Main 12-Col Terminal Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left 8 Cols: Chart + Orderbook + Open Positions */}
-        <div className="space-y-5 lg:col-span-8">
+        <div className="space-y-6 lg:col-span-8 min-w-0">
           <PerpChart perp={perp} />
 
-          {/* Clean Perp Orderbook */}
-          <div className="volt-card p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">{perp.marketId} Orderbook</h3>
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                0% Maker Limit • Deep Vault Liquidity
-              </span>
-            </div>
+          {/* High-Density Depth Orderbook */}
+          <Card padding="md" className="space-y-4">
+            <CardHeader
+              kicker="DEPTH OF BOOK"
+              title={`${perp.marketId} Orderbook`}
+              subtitle={`Spread ${spreadBps.toFixed(1)} bps · Deep Unified Vault Liquidity`}
+              action={<Badge variant="sage">0% Maker</Badge>}
+            />
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs font-mono">
-              <div>
-                <div className="mb-1.5 flex justify-between font-sans font-bold" style={{ color: "var(--yes-color)" }}>
-                  <span>Bid Price</span>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 font-mono text-xs tabular-nums">
+              {/* Bids */}
+              <div className="space-y-1">
+                <div className="flex justify-between px-2 pb-1 font-sans text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  <span>Bid (USD)</span>
                   <span>Size ({perp.symbol})</span>
                 </div>
-                <div className="space-y-1">
-                  {perp.orderbook.bids.slice(0, 6).map((b, i) => (
+                {perp.orderbook.bids.slice(0, 6).map((b, i) => {
+                  const pct = Math.min(100, (b.sizeAsset / maxBidSize) * 100);
+                  return (
                     <div
                       key={i}
-                      className="flex justify-between rounded-lg px-2.5 py-1"
-                      style={{ backgroundColor: "var(--bg-elevated)" }}
+                      className="relative flex items-center justify-between overflow-hidden rounded-md px-2.5 py-1.5 bg-[var(--bg-elevated)]/60"
                     >
-                      <span style={{ color: "var(--yes-color)" }}>${b.price.toLocaleString()}</span>
-                      <span>{b.sizeAsset}</span>
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-y-0 right-0 transition-all duration-150"
+                        style={{ width: `${pct}%`, backgroundColor: "var(--yes-bg)" }}
+                      />
+                      <span className="relative z-10 font-medium text-[var(--yes-color)]">
+                        ${b.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="relative z-10 text-[var(--text-primary)]">
+                        {b.sizeAsset.toFixed(3)}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
 
-              <div>
-                <div className="mb-1.5 flex justify-between font-sans font-bold" style={{ color: "var(--no-color)" }}>
-                  <span>Ask Price</span>
+              {/* Asks */}
+              <div className="space-y-1">
+                <div className="flex justify-between px-2 pb-1 font-sans text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  <span>Ask (USD)</span>
                   <span>Size ({perp.symbol})</span>
                 </div>
-                <div className="space-y-1">
-                  {perp.orderbook.asks.slice(0, 6).map((a, i) => (
+                {perp.orderbook.asks.slice(0, 6).map((a, i) => {
+                  const pct = Math.min(100, (a.sizeAsset / maxAskSize) * 100);
+                  return (
                     <div
                       key={i}
-                      className="flex justify-between rounded-lg px-2.5 py-1"
-                      style={{ backgroundColor: "var(--bg-elevated)" }}
+                      className="relative flex items-center justify-between overflow-hidden rounded-md px-2.5 py-1.5 bg-[var(--bg-elevated)]/60"
                     >
-                      <span style={{ color: "var(--no-color)" }}>${a.price.toLocaleString()}</span>
-                      <span>{a.sizeAsset}</span>
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-y-0 left-0 transition-all duration-150"
+                        style={{ width: `${pct}%`, backgroundColor: "var(--no-bg)" }}
+                      />
+                      <span className="relative z-10 font-medium text-[var(--no-color)]">
+                        ${a.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="relative z-10 text-[var(--text-primary)]">
+                        {a.sizeAsset.toFixed(3)}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
             </div>
-          </div>
+          </Card>
 
-          {/* Open Perp Positions */}
-          <div className="volt-card p-5 space-y-3">
-            <h3 className="text-sm font-extrabold">Open Perpetual Positions ({openPerps.length})</h3>
+          {/* Open Perpetual Positions */}
+          <Card padding="none" className="overflow-hidden">
+            <div className="p-5 border-b border-[var(--border-hairline)]">
+              <CardHeader
+                kicker="ACTIVE EXPOSURE"
+                title={`Open Positions (${openPerps.length})`}
+                action={
+                  openPerps.length > 0 ? (
+                    <Badge variant="ivory" dot>
+                      Live Mark
+                    </Badge>
+                  ) : (
+                    <Badge variant="default">Flat</Badge>
+                  )
+                }
+              />
+            </div>
+
             {openPerps.length === 0 ? (
-              <div
-                className="flex flex-col items-center justify-center gap-2 rounded-xl py-7 px-4 text-center"
-                style={{ backgroundColor: "var(--bg-elevated)" }}
-              >
-                <Layers className="h-5 w-5" style={{ color: "var(--text-muted)" }} />
-                <p className="text-xs font-semibold">No open perpetual positions yet</p>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  Choose Long or Short on the order ticket to open a position up to 50x.
+              <div className="flex flex-col items-center justify-center gap-2 py-10 px-4 text-center">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                  <Layers className="h-4 w-4" strokeWidth={1.6} />
+                </div>
+                <p className="text-sm font-medium text-[var(--text-primary)]">
+                  No open perpetual positions
+                </p>
+                <p className="max-w-sm text-xs text-[var(--text-muted)]">
+                  Configure collateral, leverage, and optional TP/SL on the order ticket—or use Voltz Shield below for atomic downside protection.
                 </p>
               </div>
             ) : (
               <>
-                {/* Mobile Card Layout */}
-                <div className="space-y-2.5 md:hidden">
-                  {openPerps.map((p) => (
-                    <div
-                      key={p.id}
-                      className="rounded-xl p-3.5 space-y-2.5 text-xs"
-                      style={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-color)" }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="font-bold">
+                {/* Mobile Cards */}
+                <div className="divide-y divide-[var(--border-hairline)] md:hidden">
+                  {openPerps.map((p) => {
+                    const pnlPos = p.unrealizedPnlUsd >= 0;
+                    return (
+                      <div key={p.id} className="p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Badge variant={p.side === "LONG" ? "yes" : "no"}>
+                              {p.side} {p.leverage}x
+                            </Badge>
+                            <span className="text-sm font-medium text-[var(--text-primary)]">
+                              {p.marketId}
+                            </span>
+                          </div>
                           <span
-                            className="mr-1.5 rounded px-1.5 py-0.5 text-[10px]"
+                            className="font-mono text-xs font-semibold tabular-nums"
                             style={{
-                              backgroundColor: p.side === "LONG" ? "var(--yes-soft)" : "var(--no-soft)",
-                              color: p.side === "LONG" ? "var(--yes-color)" : "var(--no-color)",
+                              color: pnlPos ? "var(--yes-color)" : "var(--no-color)",
                             }}
                           >
-                            {p.side} {p.leverage}x
+                            {pnlPos ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} (
+                            {p.roePct.toFixed(1)}%)
                           </span>
-                          {p.marketId}
                         </div>
-                        <span
-                          className="font-mono font-bold tabular-nums"
-                          style={{
-                            color: p.unrealizedPnlUsd >= 0 ? "var(--yes-color)" : "var(--no-color)",
-                          }}
+
+                        <div className="grid grid-cols-3 gap-2 rounded-lg bg-[var(--bg-elevated)] p-2.5 font-mono text-[11px] tabular-nums">
+                          <div>
+                            <div className="font-sans text-[10px] text-[var(--text-muted)]">
+                              Notional
+                            </div>
+                            <div className="font-medium text-[var(--text-primary)]">
+                              ${p.notionalUsd.toFixed(0)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-sans text-[10px] text-[var(--text-muted)]">
+                              Entry / Mark
+                            </div>
+                            <div className="font-medium text-[var(--text-primary)]">
+                              ${p.entryPrice.toFixed(2)}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-sans text-[10px] text-[var(--text-muted)]">
+                              Liq. Price
+                            </div>
+                            <div className="font-medium text-[var(--no-color)]">
+                              ${p.liquidationPrice.toFixed(2)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          fullWidth
+                          loading={closingPerpId === p.id}
+                          onClick={() => void handleClosePerp(p.id)}
                         >
-                          {p.unrealizedPnlUsd >= 0 ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} ({p.roePct.toFixed(1)}%)
-                        </span>
+                          {closingPerpId === p.id ? "Closing..." : "Close Position"}
+                        </Button>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
-                        <div>
-                          <div style={{ color: "var(--text-muted)" }}>Size</div>
-                          <strong>${p.notionalUsd.toFixed(0)}</strong>
-                        </div>
-                        <div>
-                          <div style={{ color: "var(--text-muted)" }}>Entry / Mark</div>
-                          <strong>${p.entryPrice.toFixed(2)}</strong>
-                        </div>
-                        <div>
-                          <div style={{ color: "var(--text-muted)" }}>Liq. Price</div>
-                          <strong style={{ color: "var(--no-color)" }}>${p.liquidationPrice.toFixed(2)}</strong>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={closingPerpId === p.id}
-                        onClick={() => void handleClosePerp(p.id)}
-                        className="volt-btn w-full py-2 text-xs disabled:opacity-50"
-                      >
-                        {closingPerpId === p.id ? "Closing..." : "Close Position"}
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                {/* Desktop Table Layout */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs tabular-nums">
-                    <thead>
-                      <tr className="border-b" style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
-                        <th className="pb-2">Market</th>
-                        <th className="pb-2">Size</th>
-                        <th className="pb-2">Entry / Mark</th>
-                        <th className="pb-2">Liq. Price</th>
-                        <th className="pb-2">PnL (ROE)</th>
-                        <th className="pb-2 text-right">Action</th>
+                {/* Desktop Table */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHead>
+                      <tr>
+                        <TableHeaderCell>Market</TableHeaderCell>
+                        <TableHeaderCell>Size</TableHeaderCell>
+                        <TableHeaderCell>Entry / Mark</TableHeaderCell>
+                        <TableHeaderCell>Liq. Price</TableHeaderCell>
+                        <TableHeaderCell>Unrealized PnL</TableHeaderCell>
+                        <TableHeaderCell className="text-right">Action</TableHeaderCell>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y" style={{ borderColor: "var(--border-color)" }}>
-                      {openPerps.map((p) => (
-                        <tr key={p.id}>
-                          <td className="py-3 font-bold">
-                            <span
-                              className="mr-1.5 rounded px-1.5 py-0.5 text-[10px]"
-                              style={{
-                                backgroundColor: p.side === "LONG" ? "var(--yes-soft)" : "var(--no-soft)",
-                                color: p.side === "LONG" ? "var(--yes-color)" : "var(--no-color)",
-                              }}
-                            >
-                              {p.side} {p.leverage}x
-                            </span>
-                            {p.marketId}
-                          </td>
-                          <td className="py-3 font-mono">${p.notionalUsd.toFixed(0)}</td>
-                          <td className="py-3 font-mono">
-                            ${p.entryPrice.toFixed(2)} / ${p.markPrice.toFixed(2)}
-                          </td>
-                          <td className="py-3 font-mono font-semibold" style={{ color: "var(--no-color)" }}>
-                            ${p.liquidationPrice.toFixed(2)}
-                          </td>
-                          <td
-                            className="py-3 font-mono font-bold"
-                            style={{
-                              color: p.unrealizedPnlUsd >= 0 ? "var(--yes-color)" : "var(--no-color)",
-                            }}
-                          >
-                            {p.unrealizedPnlUsd >= 0 ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)} (
-                            {p.roePct.toFixed(1)}%)
-                          </td>
-                          <td className="py-3 text-right">
-                            <button
-                              type="button"
-                              disabled={closingPerpId === p.id}
-                              onClick={() => void handleClosePerp(p.id)}
-                              className="volt-btn px-3 py-1 text-xs disabled:opacity-50"
-                            >
-                              {closingPerpId === p.id ? "Closing..." : "Close"}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    </TableHead>
+                    <TableBody>
+                      {openPerps.length === 0 ? (
+                        <TableEmpty
+                          colSpan={6}
+                          title="No open perpetual positions"
+                          description="Open a Long or Short on the order ticket."
+                        />
+                      ) : (
+                        openPerps.map((p) => {
+                          const pnlPos = p.unrealizedPnlUsd >= 0;
+                          return (
+                            <TableRow key={p.id} interactive>
+                              <TableCell>
+                                <div className="flex items-center gap-2">
+                                  <Badge variant={p.side === "LONG" ? "yes" : "no"}>
+                                    {p.side} {p.leverage}x
+                                  </Badge>
+                                  <span className="font-medium text-[var(--text-primary)]">
+                                    {p.marketId}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="font-mono text-[var(--text-primary)]">
+                                ${p.notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                              </TableCell>
+                              <TableCell className="font-mono text-[var(--text-secondary)]">
+                                <span className="text-[var(--text-primary)]">
+                                  ${p.entryPrice.toFixed(2)}
+                                </span>{" "}
+                                / ${p.markPrice.toFixed(2)}
+                              </TableCell>
+                              <TableCell className="font-mono font-medium text-[var(--no-color)]">
+                                ${p.liquidationPrice.toFixed(2)}
+                              </TableCell>
+                              <TableCell
+                                className="font-mono font-semibold"
+                                style={{
+                                  color: pnlPos ? "var(--yes-color)" : "var(--no-color)",
+                                }}
+                              >
+                                {pnlPos ? "+" : ""}${p.unrealizedPnlUsd.toFixed(2)}{" "}
+                                <span className="text-[11px] font-normal">
+                                  ({p.roePct.toFixed(1)}%)
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  loading={closingPerpId === p.id}
+                                  onClick={() => void handleClosePerp(p.id)}
+                                >
+                                  Close
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
                 </div>
               </>
             )}
-          </div>
+          </Card>
         </div>
 
-        {/* Right 4 Cols: Clean Long / Short Ticket */}
+        {/* Right 4 Cols: Sticky Precision Long / Short Order Ticket */}
         <div className="lg:col-span-4">
-          <div className="volt-card sticky top-20 p-6 space-y-5">
-            <div role="group" aria-label="Position direction" className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
+          <Card padding="md" className="sticky top-20 space-y-5">
+            <CardHeader
+              kicker="ORDER TICKET"
+              title={perp.marketId}
+              action={
+                <Badge variant={activeMode === "DEMO" ? "warn" : "sage"} dot>
+                  {activeMode === "DEMO" ? "Demo" : "Devnet"}
+                </Badge>
+              }
+            />
+
+            {/* Long / Short Direction Toggle */}
+            <div role="group" aria-label="Position direction" className="grid grid-cols-2 gap-2">
+              <Button
+                variant={side === "LONG" ? "yes" : "secondary"}
+                size="md"
+                fullWidth
                 aria-pressed={side === "LONG"}
                 onClick={() => setSide("LONG")}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition cursor-pointer"
-                style={{
-                  backgroundColor: side === "LONG" ? "var(--yes-color)" : "var(--bg-elevated)",
-                  color: side === "LONG" ? "#FFFFFF" : "var(--text-secondary)",
-                }}
               >
-                <ArrowUpRight className="h-4 w-4" /> Long
-              </button>
-              <button
-                type="button"
+                <ArrowUpRight className="h-4 w-4" strokeWidth={1.8} />
+                Long
+              </Button>
+              <Button
+                variant={side === "SHORT" ? "no" : "secondary"}
+                size="md"
+                fullWidth
                 aria-pressed={side === "SHORT"}
                 onClick={() => setSide("SHORT")}
-                className="flex items-center justify-center gap-1.5 rounded-xl py-3 text-sm font-extrabold transition cursor-pointer"
-                style={{
-                  backgroundColor: side === "SHORT" ? "var(--no-color)" : "var(--bg-elevated)",
-                  color: side === "SHORT" ? "#FFFFFF" : "var(--text-secondary)",
-                }}
               >
-                <ArrowDownRight className="h-4 w-4" /> Short
-              </button>
+                <ArrowDownRight className="h-4 w-4" strokeWidth={1.8} />
+                Short
+              </Button>
             </div>
 
+            {/* Collateral Margin Input + Quick Chips */}
             <div className="space-y-2">
-              <div className="flex justify-between text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                <label htmlFor="perp-margin-input">Collateral Margin (USDC)</label>
-                <span className="font-mono">Notional: ${notionalUsd.toLocaleString()}</span>
-              </div>
-              <input
+              <Input
                 id="perp-margin-input"
                 type="number"
                 min={5}
+                step="5"
+                label="Collateral Margin"
+                labelRight={
+                  <span className="font-mono">
+                    Notional ${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  </span>
+                }
+                prefix="$"
+                suffix="USDC"
+                mono
                 value={marginUsd}
                 onChange={(e) => setMarginUsd(e.target.value)}
-                aria-invalid={marginInvalid}
-                className="volt-input w-full rounded-xl px-4 py-3 font-mono text-lg font-extrabold"
+                error={marginInvalid ? "Minimum perpetual margin is $5.00 USDC." : null}
               />
-              {marginInvalid && (
-                <p role="alert" className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--no-color)" }}>
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  Minimum perpetual margin is $5.00 USDC.
-                </p>
-              )}
-              <div className="grid grid-cols-4 gap-2 text-xs font-bold">
+              <div className="grid grid-cols-4 gap-1.5">
                 {[25, 50, 100, 250].map((v) => (
-                  <button
+                  <Button
                     key={v}
-                    type="button"
+                    variant={Number(marginUsd) === v ? "primary" : "secondary"}
+                    size="sm"
                     onClick={() => setMarginUsd(String(v))}
-                    className="rounded-lg py-1.5 transition cursor-pointer hover:opacity-85"
-                    style={{
-                      backgroundColor: "var(--bg-elevated)",
-                      border: "1px solid var(--border-color)",
-                    }}
                   >
                     ${v}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
 
             {/* Leverage Slider 1x-50x */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-bold">
-                <span>Leverage</span>
-                <span
-                  className="rounded px-2 py-0.5 font-mono"
-                  style={{ backgroundColor: "var(--volt)", color: "#09090B" }}
-                >
-                  {leverage}x
-                </span>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="perp-leverage-range" className="font-medium text-[var(--text-secondary)]">
+                  Leverage
+                </label>
+                <Badge variant="ivory">{leverage}x</Badge>
               </div>
               <input
+                id="perp-leverage-range"
                 type="range"
                 min={1}
                 max={50}
                 value={leverage}
                 onChange={(e) => setLeverage(Number(e.target.value))}
-                className="w-full accent-[#E8FF00]"
+                className="w-full accent-[var(--text-primary)] cursor-pointer"
               />
-              <div className="grid grid-cols-5 gap-1.5 text-xs font-bold">
+              <div className="grid grid-cols-5 gap-1.5">
                 {[2, 5, 10, 25, 50].map((lv) => (
-                  <button
+                  <Button
                     key={lv}
-                    type="button"
+                    variant={leverage === lv ? "primary" : "secondary"}
+                    size="sm"
                     onClick={() => setLeverage(lv)}
-                    className="rounded-lg py-1"
-                    style={{
-                      backgroundColor: leverage === lv ? "var(--volt)" : "var(--bg-elevated)",
-                      color: leverage === lv ? "#09090B" : "var(--text-secondary)",
-                    }}
                   >
                     {lv}x
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
 
-            {/* Optional TP / SL */}
-            <div className="space-y-2 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label
-                    htmlFor="perp-tp-input"
-                    className="block mb-1 font-semibold"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Take Profit ($)
-                  </label>
-                  <input
-                    id="perp-tp-input"
-                    type="number"
-                    placeholder="Optional"
-                    value={tpPrice}
-                    onChange={(e) => setTpPrice(e.target.value)}
-                    aria-invalid={tpWarning}
-                    className="volt-input w-full rounded-lg px-3 py-2 font-mono"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="perp-sl-input"
-                    className="block mb-1 font-semibold"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    Stop Loss ($)
-                  </label>
-                  <input
-                    id="perp-sl-input"
-                    type="number"
-                    placeholder="Optional"
-                    value={slPrice}
-                    onChange={(e) => setSlPrice(e.target.value)}
-                    aria-invalid={slWarning}
-                    className="volt-input w-full rounded-lg px-3 py-2 font-mono"
-                  />
-                </div>
-              </div>
-              {(tpWarning || slWarning) && (
-                <p role="alert" className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: "var(--no-color)" }}>
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  {tpWarning
-                    ? `${side} Take Profit should be ${side === "LONG" ? "above" : "below"} mark ($${perp.markPrice.toFixed(2)}).`
-                    : `${side} Stop Loss should be ${side === "LONG" ? "below" : "above"} mark ($${perp.markPrice.toFixed(2)}).`}
-                </p>
-              )}
+            {/* Optional Take Profit / Stop Loss */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Input
+                id="perp-tp-input"
+                type="number"
+                label="Take Profit"
+                prefix="$"
+                placeholder="Optional"
+                mono
+                value={tpPrice}
+                onChange={(e) => setTpPrice(e.target.value)}
+                error={tpError}
+              />
+              <Input
+                id="perp-sl-input"
+                type="number"
+                label="Stop Loss"
+                prefix="$"
+                placeholder="Optional"
+                mono
+                value={slPrice}
+                onChange={(e) => setSlPrice(e.target.value)}
+                error={slError}
+              />
             </div>
 
+            {/* Contextual Account Gate Banner */}
             {needsDemoUnlock ? (
-              <div
-                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
-                style={{ backgroundColor: "var(--volt-soft)", border: "1px solid var(--volt-border)" }}
-              >
-                <span className="font-semibold">Demo Mode locked (2.5 Devnet SOL gate)</span>
-                <button
-                  type="button"
-                  onClick={() => setDemoModalOpen(true)}
-                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
-                >
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--warn-color)]/30 bg-[var(--warn-bg)] px-3 py-2.5 text-xs">
+                <span className="flex items-center gap-1.5 text-[var(--warn-color)] font-medium">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                  Demo Mode locked (2.5 SOL)
+                </span>
+                <Button variant="primary" size="sm" onClick={() => setDemoModalOpen(true)}>
                   Unlock
-                </button>
+                </Button>
               </div>
             ) : needsDeposit ? (
-              <div
-                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
-                style={{ backgroundColor: "var(--no-soft)", border: "1px solid var(--no-color)" }}
-              >
-                <span className="font-semibold">
-                  Balance (${availableBalance.toFixed(2)}) is below ${marginNum.toFixed(2)} margin
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--no-color)]/30 bg-[var(--no-bg)] px-3 py-2.5 text-xs">
+                <span className="text-[var(--no-color)] font-medium tabular-nums">
+                  Balance ${availableBalance.toFixed(2)} &lt; ${marginNum.toFixed(2)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setCollateralModalOpen(true)}
-                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
-                >
+                <Button variant="primary" size="sm" onClick={() => setCollateralModalOpen(true)}>
                   Deposit
-                </button>
+                </Button>
               </div>
             ) : null}
 
-            <button
-              type="button"
-              disabled={busy || marginInvalid}
+            {/* Primary Order Execution Button */}
+            <Button
+              variant={side === "LONG" ? "yes" : "no"}
+              size="lg"
+              fullWidth
+              loading={busy}
+              disabled={marginInvalid || Boolean(tpError) || Boolean(slError)}
               onClick={() => void handleOpenPerp()}
-              className="volt-btn flex w-full items-center justify-center gap-2 py-3.5 text-sm shadow-md disabled:opacity-50"
             >
-              <Zap className="h-4 w-4 fill-current" />
-              {busy ? "Executing..." : `${side} ${perp.symbol} • ${leverage}x`}
-            </button>
+              <Zap className="h-4 w-4" strokeWidth={1.8} />
+              {busy ? "Executing Order..." : `${side} ${perp.symbol} · ${leverage}x`}
+            </Button>
 
-            <div
-              className="space-y-1.5 border-t pt-3.5 text-xs tabular-nums"
-              style={{ borderColor: "var(--border-color)" }}
-            >
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-secondary)" }}>Position Size</span>
-                <strong className="font-mono">
-                  {sizeAsset.toFixed(3)} {perp.symbol} (${notionalUsd.toLocaleString()})
-                </strong>
+            {/* Execution Breakdown */}
+            <div className="space-y-2 border-t border-[var(--border-hairline)] pt-4 text-xs tabular-nums">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-secondary)]">Position Size</span>
+                <span className="font-mono font-medium text-[var(--text-primary)]">
+                  {sizeAsset.toFixed(3)} {perp.symbol} (${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })})
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-secondary)" }}>Entry Price</span>
-                <strong className="font-mono">${perp.markPrice.toFixed(2)}</strong>
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-secondary)]">Entry Mark Price</span>
+                <span className="font-mono font-medium text-[var(--text-primary)]">
+                  ${perp.markPrice.toFixed(2)}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-secondary)" }}>Est. Liquidation Price</span>
-                <strong className="font-mono" style={{ color: "var(--no-color)" }}>
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-secondary)]">Est. Liquidation Price</span>
+                <span className="font-mono font-medium text-[var(--no-color)]">
                   ${estLiqPrice.toFixed(2)}
-                </strong>
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span style={{ color: "var(--text-secondary)" }}>Taker Fee (2 bps)</span>
-                <strong className="font-mono">${feeUsd.toFixed(3)}</strong>
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--text-secondary)]">Taker Fee (2 bps)</span>
+                <span className="font-mono font-medium text-[var(--text-primary)]">
+                  ${feeUsd.toFixed(3)}
+                </span>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       </div>
 
-      {/* 1-Click Voltz Shield Atomic Perp + Prediction Hedge */}
-      <PerpShieldPanel />
+      {/* Architectural Hairline Divider -> 1-Click Voltz Shield */}
+      <div className="border-t border-[var(--border-hairline)] pt-6">
+        <PerpShieldPanel />
+      </div>
     </div>
   );
 }
 
 function PerpsSkeleton() {
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6" aria-busy="true" aria-label="Loading perpetual futures">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div
+      className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6"
+      aria-busy="true"
+      aria-label="Loading perpetual futures desk"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-6">
         <div className="space-y-2">
-          <div className="volt-skeleton h-7 w-48" />
-          <div className="volt-skeleton h-4 w-72" />
+          <Skeleton className="h-3 w-48" />
+          <Skeleton className="h-8 w-72" />
         </div>
-        <div className="volt-skeleton h-10 w-64" />
+        <div className="flex gap-2">
+          <Skeleton className="h-6 w-24 rounded-full" />
+          <Skeleton className="h-6 w-28 rounded-full" />
+        </div>
       </div>
+
+      <Skeleton className="h-16 w-full rounded-xl" />
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-8">
-          <div className="volt-card p-5 space-y-4">
-            <div className="volt-skeleton h-8 w-40" />
-            <div className="volt-skeleton h-[210px] w-full" />
-          </div>
-          <div className="volt-card p-5">
-            <div className="volt-skeleton h-40 w-full" />
-          </div>
+        <div className="space-y-6 lg:col-span-8">
+          <SkeletonCard lines={5} />
+          <SkeletonTable rows={4} cols={5} />
         </div>
         <div className="lg:col-span-4">
-          <div className="volt-card p-6 space-y-4">
-            <div className="volt-skeleton h-11 w-full" />
-            <div className="volt-skeleton h-12 w-full" />
-            <div className="volt-skeleton h-12 w-full" />
-          </div>
+          <SkeletonCard lines={7} />
         </div>
       </div>
     </div>
