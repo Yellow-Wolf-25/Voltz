@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronUp, Clock, Flame, Zap } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Clock, Flame, RotateCcw, Zap } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
 import { AssetSymbol, MarketRoundState, TimeframeLabel } from "@/lib/types";
 import { computeClientOrderPreview } from "@/lib/mathClient";
@@ -77,13 +77,16 @@ function CleanMarketChart({ market, liveSpot }: { market: MarketRoundState; live
         </div>
 
         <div
+          role="group"
+          aria-label="Chart mode"
           className="flex rounded-xl p-1 text-xs font-bold"
           style={{ backgroundColor: "var(--bg-elevated)" }}
         >
           <button
             type="button"
+            aria-pressed={chartType === "ODDS"}
             onClick={() => setChartType("ODDS")}
-            className="rounded-lg px-3 py-1.5 transition"
+            className="rounded-lg px-3 py-1.5 transition cursor-pointer"
             style={
               chartType === "ODDS"
                 ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -94,8 +97,9 @@ function CleanMarketChart({ market, liveSpot }: { market: MarketRoundState; live
           </button>
           <button
             type="button"
+            aria-pressed={chartType === "PRICE"}
             onClick={() => setChartType("PRICE")}
-            className="rounded-lg px-3 py-1.5 transition"
+            className="rounded-lg px-3 py-1.5 transition cursor-pointer"
             style={
               chartType === "PRICE"
                 ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -107,7 +111,16 @@ function CleanMarketChart({ market, liveSpot }: { market: MarketRoundState; live
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${w} ${h}`} className="h-[205px] w-full">
+      <svg
+        role="img"
+        aria-label={
+          chartType === "ODDS"
+            ? `${market.config.title} implied YES probability chart currently ${(market.yesPrice * 100).toFixed(1)} percent`
+            : `${market.config.symbol} spot price chart currently $${liveSpot.toFixed(2)} versus strike $${market.strikePrice.toFixed(2)}`
+        }
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-[190px] sm:h-[205px] w-full"
+      >
         <line
           x1={pad}
           y1={refY}
@@ -173,6 +186,7 @@ function MarketsContent() {
   const [autoRoll, setAutoRoll] = useState<boolean>(false);
   const [showBook, setShowBook] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
+  const [closingPosId, setClosingPosId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -341,8 +355,9 @@ function MarketsContent() {
   }
 
   async function handleEarlyClose(posId: string) {
-    if (backendLive) {
-      try {
+    setClosingPosId(posId);
+    try {
+      if (backendLive) {
         const json = await authedPost<{ payoutUsd: number }>("/api/prediction/close", {
           positionId: posId,
         });
@@ -352,28 +367,36 @@ function MarketsContent() {
         }
         await refreshState();
         showToast("ok", `Closed early — $${json.payoutUsd.toFixed(2)} credited to balance!`);
-      } catch (e) {
-        showToast("err", (e as Error).message);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          user: prev.user
+            ? {
+                ...prev.user,
+                positions: prev.user.positions.map((p) =>
+                  p.id === posId ? { ...p, settled: true, closeReason: "EARLY_EXIT" } : p
+                ),
+              }
+            : null,
+        }));
+        showToast("ok", "Position cashed out early!");
       }
-    } else {
-      setState((prev) => ({
-        ...prev,
-        user: prev.user
-          ? {
-              ...prev.user,
-              positions: prev.user.positions.map((p) =>
-                p.id === posId ? { ...p, settled: true, closeReason: "EARLY_EXIT" } : p
-              ),
-            }
-          : null,
-      }));
-      showToast("ok", "Position cashed out early!");
+    } catch (e) {
+      showToast("err", (e as Error).message);
+    } finally {
+      setClosingPosId(null);
     }
   }
 
   const activePositionsHere = (state.user?.positions || []).filter(
     (p) => !p.settled && p.seriesId === selectedMarket.seriesId
   );
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
+  const parsedMargin = Number(marginUsd);
+  const marginInvalid = !Number.isFinite(parsedMargin) || parsedMargin < 1;
+  const needsDeposit =
+    backendLive && activeMode === "DEVNET_LIVE" && !marginInvalid && availableBalance < parsedMargin;
+  const needsDemoUnlock = activeMode === "DEMO" && !demoUnlocked;
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6">
@@ -388,6 +411,8 @@ function MarketsContent() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div
+            role="group"
+            aria-label="Filter by asset"
             className="flex rounded-xl p-1 text-xs font-bold"
             style={{ backgroundColor: "var(--bg-surface)", border: "1px solid var(--border-color)" }}
           >
@@ -395,8 +420,9 @@ function MarketsContent() {
               <button
                 key={a}
                 type="button"
+                aria-pressed={assetFilter === a}
                 onClick={() => setAssetFilter(a)}
-                className="rounded-lg px-3 py-1.5 transition"
+                className="rounded-lg px-3 py-1.5 transition cursor-pointer"
                 style={
                   assetFilter === a
                     ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -409,6 +435,8 @@ function MarketsContent() {
           </div>
 
           <div
+            role="group"
+            aria-label="Filter by timeframe"
             className="flex rounded-xl p-1 text-xs font-bold"
             style={{ backgroundColor: "var(--bg-surface)", border: "1px solid var(--border-color)" }}
           >
@@ -416,8 +444,9 @@ function MarketsContent() {
               <button
                 key={tf}
                 type="button"
+                aria-pressed={tfFilter === tf}
                 onClick={() => setTfFilter(tf)}
-                className="rounded-lg px-3 py-1.5 transition"
+                className="rounded-lg px-3 py-1.5 transition cursor-pointer"
                 style={
                   tfFilter === tf
                     ? { backgroundColor: "var(--volt)", color: "#09090B" }
@@ -432,47 +461,71 @@ function MarketsContent() {
       </div>
 
       {/* Market Selector Cards Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredMarkets.map((m) => {
-          const isSel = m.seriesId === selectedMarket.seriesId;
-          const rem = Math.max(0, Math.floor((m.expiryMs - nowMs) / 1000));
-          const yesCents = Math.round(m.yesPrice * 100);
-          return (
-            <button
-              key={m.seriesId}
-              type="button"
-              onClick={() => setSelectedId(m.seriesId)}
-              className="rounded-2xl p-4 text-left transition"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                border: isSel ? "2px solid var(--volt)" : "1px solid var(--border-color)",
-              }}
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span
-                  className="rounded-md px-2 py-0.5 font-extrabold"
-                  style={
-                    isSel
-                      ? { backgroundColor: "var(--volt)", color: "#09090B" }
-                      : { backgroundColor: "var(--bg-elevated)" }
-                  }
-                >
-                  {m.config.symbol} • {m.config.timeframe}
-                </span>
-                <span className="flex items-center gap-1 font-mono" style={{ color: "var(--text-secondary)" }}>
-                  <Clock className="h-3 w-3" />
-                  {Math.floor(rem / 60)}m {String(rem % 60).padStart(2, "0")}s
-                </span>
-              </div>
-              <div className="mt-2 font-bold text-sm">{m.config.title}</div>
-              <div className="mt-2.5 flex items-center justify-between text-xs font-extrabold">
-                <span style={{ color: "var(--yes-color)" }}>Yes {yesCents}¢</span>
-                <span style={{ color: "var(--no-color)" }}>No {100 - yesCents}¢</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      {filteredMarkets.length === 0 ? (
+        <div className="volt-card flex flex-col items-center justify-center gap-3 p-8 text-center">
+          <p className="text-sm font-bold">No prediction markets match your current filters.</p>
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            Try clearing the asset or timeframe filter to view all live rounds.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setAssetFilter("ALL");
+              setTfFilter("ALL");
+            }}
+            className="volt-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredMarkets.map((m) => {
+            const isSel = m.seriesId === selectedMarket.seriesId;
+            const rem = Math.max(0, Math.floor((m.expiryMs - nowMs) / 1000));
+            const yesCents = Math.round(m.yesPrice * 100);
+            return (
+              <button
+                key={m.seriesId}
+                type="button"
+                aria-pressed={isSel}
+                onClick={() => setSelectedId(m.seriesId)}
+                className="rounded-2xl p-4 text-left transition cursor-pointer hover:opacity-95"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  border: isSel ? "2px solid var(--volt)" : "1px solid var(--border-color)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span
+                    className="rounded-md px-2 py-0.5 font-extrabold"
+                    style={
+                      isSel
+                        ? { backgroundColor: "var(--volt)", color: "#09090B" }
+                        : { backgroundColor: "var(--bg-elevated)" }
+                    }
+                  >
+                    {m.config.symbol} • {m.config.timeframe}
+                  </span>
+                  <span
+                    className="flex items-center gap-1 font-mono tabular-nums"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <Clock className="h-3 w-3" />
+                    {Math.floor(rem / 60)}m {String(rem % 60).padStart(2, "0")}s
+                  </span>
+                </div>
+                <div className="mt-2 font-bold text-sm">{m.config.title}</div>
+                <div className="mt-2.5 flex items-center justify-between text-xs font-extrabold tabular-nums">
+                  <span style={{ color: "var(--yes-color)" }}>Yes {yesCents}¢</span>
+                  <span style={{ color: "var(--no-color)" }}>No {100 - yesCents}¢</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Focused Trading Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -516,11 +569,12 @@ function MarketsContent() {
           <div className="volt-card p-4">
             <button
               type="button"
+              aria-expanded={showBook}
               onClick={() => setShowBook((v) => !v)}
-              className="flex w-full items-center justify-between text-sm font-bold"
+              className="flex w-full items-center justify-between text-sm font-bold cursor-pointer"
             >
               <span>Orderbook &amp; Liquidity Depth (0% Maker CLOB + pm-AMM)</span>
-              {showBook ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              {showBook ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
             </button>
 
             {showBook && (
@@ -614,10 +668,11 @@ function MarketsContent() {
                         </span>
                         <button
                           type="button"
+                          disabled={closingPosId === pos.id}
                           onClick={() => void handleEarlyClose(pos.id)}
-                          className="volt-btn px-3 py-1.5 text-xs"
+                          className="volt-btn px-3 py-1.5 text-xs disabled:opacity-50"
                         >
-                          Cash Out Early
+                          {closingPosId === pos.id ? "Closing..." : "Cash Out Early"}
                         </button>
                       </div>
                     </div>
@@ -725,27 +780,31 @@ function MarketsContent() {
             {/* Amount Input */}
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                <span>Margin (USDC)</span>
-                <span>Buying Power: ${notionalUsd.toFixed(0)}</span>
+                <label htmlFor="market-margin-input">Margin (USDC)</label>
+                <span className="font-mono">Buying Power: ${notionalUsd.toFixed(0)}</span>
               </div>
               <input
+                id="market-margin-input"
                 type="number"
                 min={1}
                 value={marginUsd}
                 onChange={(e) => setMarginUsd(e.target.value)}
-                className="w-full rounded-xl px-4 py-3 font-mono text-lg font-extrabold focus:outline-none"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  border: "1px solid var(--border-color)",
-                }}
+                aria-invalid={marginInvalid}
+                className="volt-input w-full rounded-xl px-4 py-3 font-mono text-lg font-extrabold"
               />
+              {marginInvalid && (
+                <p role="alert" className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--no-color)" }}>
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  Minimum margin is $1.00 USDC.
+                </p>
+              )}
               <div className="grid grid-cols-4 gap-2 text-xs font-bold">
                 {[10, 25, 50, 100].map((v) => (
                   <button
                     key={v}
                     type="button"
                     onClick={() => setMarginUsd(String(v))}
-                    className="rounded-lg py-1.5"
+                    className="rounded-lg py-1.5 transition cursor-pointer hover:opacity-85"
                     style={{
                       backgroundColor: "var(--bg-elevated)",
                       border: "1px solid var(--border-color)",
@@ -803,10 +862,43 @@ function MarketsContent() {
               />
             </label>
 
+            {/* Contextual Funding / Mode Callout */}
+            {needsDemoUnlock ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
+                style={{ backgroundColor: "var(--volt-soft)", border: "1px solid var(--volt-border)" }}
+              >
+                <span className="font-semibold">Demo Mode locked (2.5 Devnet SOL gate)</span>
+                <button
+                  type="button"
+                  onClick={() => setDemoModalOpen(true)}
+                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
+                >
+                  Unlock
+                </button>
+              </div>
+            ) : needsDeposit ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-xl p-3 text-xs"
+                style={{ backgroundColor: "var(--no-soft)", border: "1px solid var(--no-color)" }}
+              >
+                <span className="font-semibold">
+                  Balance (${availableBalance.toFixed(2)}) is below ${parsedMargin.toFixed(2)} margin
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCollateralModalOpen(true)}
+                  className="volt-btn shrink-0 px-2.5 py-1 text-[11px]"
+                >
+                  Deposit
+                </button>
+              </div>
+            ) : null}
+
             {/* Primary CTA */}
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || marginInvalid}
               onClick={() => void handleTrade()}
               className="volt-btn flex w-full items-center justify-center gap-2 py-3.5 text-sm shadow-md disabled:opacity-50"
             >
@@ -853,9 +945,38 @@ function MarketsContent() {
   );
 }
 
+function MarketsSkeleton() {
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 py-8 space-y-6" aria-busy="true" aria-label="Loading prediction markets">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-2">
+          <div className="volt-skeleton h-7 w-52" />
+          <div className="volt-skeleton h-4 w-72" />
+        </div>
+        <div className="volt-skeleton h-10 w-64" />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="volt-card p-4 space-y-3">
+            <div className="flex justify-between">
+              <div className="volt-skeleton h-5 w-20" />
+              <div className="volt-skeleton h-4 w-14" />
+            </div>
+            <div className="volt-skeleton h-5 w-3/4" />
+            <div className="flex justify-between">
+              <div className="volt-skeleton h-4 w-14" />
+              <div className="volt-skeleton h-4 w-14" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function MarketsPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-[1280px] p-8 text-sm">Loading markets...</div>}>
+    <Suspense fallback={<MarketsSkeleton />}>
       <MarketsContent />
     </Suspense>
   );
