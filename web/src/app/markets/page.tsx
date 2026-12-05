@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronDown, ChevronUp, Clock, Flame, RotateCcw, Zap } f
 import { useVolt } from "@/context/VoltContext";
 import { AssetSymbol, MarketRoundState, TimeframeLabel } from "@/lib/types";
 import { computeClientOrderPreview } from "@/lib/mathClient";
+import { NewMarketsSection } from "@/components/NewMarketsSection";
 
 function CleanMarketChart({ market, liveSpot }: { market: MarketRoundState; liveSpot: number }) {
   const [chartType, setChartType] = useState<"ODDS" | "PRICE">("ODDS");
@@ -941,6 +942,9 @@ function MarketsContent() {
           </div>
         </div>
       </div>
+
+      {/* IPO, Hackathon & Zero-Liquidation Max-Loss Catalyst Markets */}
+      <NewMarketsSection />
     </div>
   );
 }

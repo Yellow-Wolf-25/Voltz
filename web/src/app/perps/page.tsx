@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Layers, Zap } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
 import { PerpMarketState } from "@/lib/types";
+import { PerpShieldPanel } from "@/components/PerpShieldPanel";
 
 function PerpChart({ perp }: { perp: PerpMarketState }) {
   const pts = perp.priceHistory.length > 1
@@ -729,6 +730,9 @@ function PerpsContent() {
           </div>
         </div>
       </div>
+
+      {/* 1-Click Voltz Shield Atomic Perp + Prediction Hedge */}
+      <PerpShieldPanel />
     </div>
   );
 }

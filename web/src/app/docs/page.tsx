@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BookOpen, CheckCircle2, Layers, Lock, ShieldCheck, Zap } from "lucide-react";
+import { MatchVerifierCard } from "@/components/MatchVerifierCard";
 
 const SECTIONS = [
   { id: "overview", shortLabel: "Overview", label: "1. What is Voltz?" },
@@ -11,6 +12,7 @@ const SECTIONS = [
   { id: "perps", shortLabel: "Perps", label: "4. SOL, ETH & BTC Perpetuals" },
   { id: "pm-amm", shortLabel: "pm-AMM & Fees", label: "5. Dynamic pm-AMM & Fee Curve" },
   { id: "auth-deploy", shortLabel: "Auth & Program", label: "6. Ed25519 Auth & Solana Program" },
+  { id: "match-verifier", shortLabel: "2h Merkle Proof", label: "7. Verifiable 2h Matching Engine" },
 ];
 
 export default function DocsPage() {
@@ -265,6 +267,11 @@ export default function DocsPage() {
             <p className="text-sm leading-relaxed break-words" style={{ color: "var(--text-secondary)" }}>
               Every state-mutating request requires an Ed25519 wallet signature (<code className="font-mono">voltz-login:&lt;wallet&gt;:&lt;expiryMs&gt;</code>) exchanged for an HMAC bearer token. On Solana Devnet (<code className="font-mono break-all">DaTxZgGFGKNhURZTBmYoWbDuqmiFcohWNRAZ4c3GiFf</code>), round strikes, settlements, and <code className="font-mono">OracleFeedState</code> prices are strictly gated to the authorized Keeper authority PDA.
             </p>
+          </section>
+
+          {/* Section 7 */}
+          <section id="match-verifier" className="scroll-mt-24">
+            <MatchVerifierCard />
           </section>
         </article>
       </div>
