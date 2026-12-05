@@ -790,7 +790,12 @@ pub mod zerowick_pm {
     pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let round = &ctx.accounts.market_round;
-        require!(round.resolved, VoltError::RoundNotResolved);
+        // Strictly reject INVALID rounds (`yes_price_e6 == 500_000`) so NO holders cannot drain
+        // `lp_vault` via `settle_position` instead of `claim_invalid_refund`.
+        require!(
+            is_valid_finalized_round(round.resolved, round.yes_price_e6, round.outcome_yes),
+            VoltError::RoundNotResolved
+        );
 
         let pos = &mut ctx.accounts.user_position;
         require!(!pos.settled, VoltError::AlreadySettled);
@@ -1691,6 +1696,21 @@ pub enum VoltError {
     InvalidCatalystTerms,
 }
 
+/// Returns `true` iff a `MarketRound` is genuinely finalized with a valid binary outcome
+/// (`YES => 1_000_000`, `NO => 0`). Strictly returns `false` for unresolved or `INVALID` rounds
+/// (`yes_price_e6 == 500_000`), preventing NO holders from draining `LpVault` via `settle_position`.
+#[inline]
+pub fn is_valid_finalized_round(resolved: bool, yes_price_e6: u64, outcome_yes: bool) -> bool {
+    if !resolved {
+        return false;
+    }
+    if outcome_yes {
+        yes_price_e6 == 1_000_000
+    } else {
+        yes_price_e6 == 0
+    }
+}
+
 #[cfg(test)]
 mod layout_tests {
     use super::*;
@@ -1703,5 +1723,23 @@ mod layout_tests {
         assert_eq!(MatchBatchCommitment::INIT_SPACE, 8 + 32 + 4 + 8 + 8 + 8 + 8 + 32 + 1);
         assert_eq!(RoundResolutionState::INIT_SPACE, 32 + 4 + 8 + 8 + 1 + 1 + 1 + 1);
         assert_eq!(CatalystPosition::INIT_SPACE, 32 + 16 + 8 + 1 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 1 + 8 + 1);
+    }
+
+    #[test]
+    fn test_invalid_round_cannot_settle_as_no_win() {
+        // Valid finalized outcomes
+        assert!(is_valid_finalized_round(true, 1_000_000, true));
+        assert!(is_valid_finalized_round(true, 0, false));
+
+        // Unresolved round
+        assert!(!is_valid_finalized_round(false, 500_000, false));
+
+        // INVALID round marked by `mark_round_invalid` (resolved=true, yes_price_e6=500_000, outcome_yes=false)
+        assert!(!is_valid_finalized_round(true, 500_000, false));
+        assert!(!is_valid_finalized_round(true, 500_000, true));
+
+        // Inconsistent states rejected
+        assert!(!is_valid_finalized_round(true, 0, true));
+        assert!(!is_valid_finalized_round(true, 1_000_000, false));
     }
 }
