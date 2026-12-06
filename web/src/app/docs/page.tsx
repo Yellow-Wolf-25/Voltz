@@ -379,6 +379,26 @@ export default function DocsPage() {
                 </ul>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
+                <div className="text-sm font-medium text-[var(--text-primary)]">
+                  2–3 Leg Voltz Combo (Zero-Liquidation Parlays)
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Combine 2 or 3 independent outcomes across distinct underlying assets (<code className="font-mono text-[var(--text-primary)]">SOL</code>, <code className="font-mono text-[var(--text-primary)]">BTC</code>, <code className="font-mono text-[var(--text-primary)]">ETH</code>, IPO, Hackathon, Catalyst) with multiplied odds, <strong className="font-medium text-[var(--text-primary)]">max loss strictly equal to stake</strong>, unified <code className="font-mono text-[var(--text-primary)]">BaseRate × min(p, 1-p)</code> fee, and a 5% LP vault max-payout solvency cap.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
+                <div className="text-sm font-medium text-[var(--text-primary)]">
+                  Unified /vault Analytics &amp; LP Attribution
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Every fee inflow, <code className="font-mono text-[var(--text-primary)]">4.5%</code> collateral yield accrual, counterparty MM win, winning trader payout, and <code className="font-mono text-[var(--text-primary)]">25%</code> maker rebate is attributed transparently in <Link href="/vault" className="underline text-[var(--text-primary)]">/vault</Link> and per-staker in <Link href="/portfolio" className="underline text-[var(--text-primary)]">/portfolio</Link>.
+                </p>
+              </div>
+            </div>
           </Card>
 
           {/* Section 8: Verifiable 2h Matching Engine */}

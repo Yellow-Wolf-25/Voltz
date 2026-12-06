@@ -30,6 +30,7 @@ import { Badge, Button, Input, Modal, Tabs } from "@/components/ui";
 const NAV_ITEMS = [
   { href: "/markets", label: "Markets" },
   { href: "/perps", label: "Perps" },
+  { href: "/vault", label: "Vault" },
   { href: "/portfolio", label: "Portfolio" },
   { href: "/docs", label: "Docs" },
 ];

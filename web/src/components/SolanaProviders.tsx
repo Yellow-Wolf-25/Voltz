@@ -26,7 +26,7 @@ function PrivyBridge({ children }: { children: React.ReactNode }) {
       const email =
         user.google?.email ||
         user.email?.address ||
-        `${user.id.slice(-8)}@privy.volt`;
+        `${user.id.slice(-8)}@privy.voltz`;
       const linkedSolana = user.linkedAccounts?.find(
         (a) => a.type === "wallet" && "chainType" in a && a.chainType === "solana"
       );

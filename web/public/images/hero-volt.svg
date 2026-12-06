@@ -49,7 +49,7 @@
     <rect x="312" y="180" width="16" height="42" rx="3" fill="#FFFFFF"/>
   </g>
 
-  <!-- Glowing Volt Probability / Price Trajectory -->
+  <!-- Glowing Voltz Probability / Price Trajectory -->
   <path d="M 60 340 C 150 330, 200 265, 290 250 C 380 235, 430 165, 520 155 C 585 148, 635 112, 695 98 L 695 390 L 60 390 Z" fill="url(#curveFill)"/>
   <path d="M 60 340 C 150 330, 200 265, 290 250 C 380 235, 430 165, 520 155 C 585 148, 635 112, 695 98" stroke="#E8FF00" stroke-width="4" stroke-linecap="round"/>
 

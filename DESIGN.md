@@ -106,7 +106,7 @@ Editorial institutional trading desk aesthetic: **deep obsidian canvas + archite
 ### Header (`Navbar.tsx`)
 - Sticky top, `h-16` (`64px`), `bg-[var(--bg-page)]/80 backdrop-blur-md border-b border-[var(--border-hairline)]`.
 - **Left:** `VOLTZ.` wordmark (`font-semibold tracking-[-0.03em] text-[17px]`) + `h-2 w-2 rounded-full bg-[var(--brand-dot)]`.
-- **Center (Desktop `lg+`):** 4 clean links (`Markets`, `Perps`, `Portfolio`, `Docs`) — `text-[13px] font-medium`, active link uses `text-[var(--text-primary)]` with a crisp `1.5px` bottom hairline indicator.
+- **Center (Desktop `lg+`):** 5 clean links (`Markets`, `Perps`, `Vault`, `Portfolio`, `Docs`) — `text-[13px] font-medium`, active link uses `text-[var(--text-primary)]` with a crisp `1.5px` bottom `#E8FF00` hairline indicator.
 - **Right:** Mode switcher pill (`Devnet` / `Demo`), wallet/balance chip or warm-ivory primary CTA (`Connect Wallet →`), theme toggle, and mobile drawer button (`< lg`).
 - Zero wrapping, zero overflow at `390px` mobile width.
 

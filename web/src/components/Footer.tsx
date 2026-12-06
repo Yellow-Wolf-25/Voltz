@@ -69,8 +69,13 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/vault" className="hover:text-[var(--text-primary)] transition-colors">
+                  pm-AMM LP Vault
+                </Link>
+              </li>
+              <li>
                 <Link href="/portfolio" className="hover:text-[var(--text-primary)] transition-colors">
-                  Portfolio &amp; LP Vault
+                  Portfolio &amp; Custody
                 </Link>
               </li>
               <li>

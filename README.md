@@ -17,11 +17,10 @@ Unified, share-accounted vault backing BTC/ETH/SOL prediction markets (1x–10x 
 - **Zero-Liquidation Max-Loss Catalyst Markets:** Earnings & protocol catalyst windows (e.g., NVDA, TSLA, SOL) where **max loss is strictly capped at posted USDC collateral** (`zeroLiquidation: true`, zero gap-liquidation bad debt, automatic USDC settlement).
 - **Explicit Resolution, Dispute & Refund Rules:** Every market publishes a deterministic `resolutionSource`, ISO 8601 UTC `resolutionTime`, **24-hour dispute window** (`RoundResolutionState` PDA), and **100% net collateral refund in USDC** on invalid/cancelled/ambiguous outcomes with strict double-claim prevention (`claim_invalid_refund`).
 
-### 2. 1-Click Voltz Shield (Atomic Perp + Prediction Hedge)
-- Atomically pairs any leveraged perpetual (`SOL-PERP`, `ETH-PERP`, `BTC-PERP`, 1x–50x) with an opposite short-window prediction shield (`5m`, `15m`, or `1h`) in a single order (`POST /api/v2/shield/open`):
-  - `LONG` perp → paired with a `NO` downside shield.
-  - `SHORT` perp → paired with a `YES` upside squeeze shield.
-- Pre-flight margin validation + **atomic rollback** if the second leg fails, preserving strict LP vault conservation.
+### 2. 1-Click Voltz Shield & Zero-Liquidation Voltz Combo
+- **1-Click Voltz Shield (`POST /api/v2/shield/open`):** Atomically pairs any leveraged perpetual (`SOL-PERP`, `ETH-PERP`, `BTC-PERP`, 1x–50x) with an opposite short-window prediction shield (`5m`, `15m`, or `1h`) in a single order (`LONG` perp + `NO` shield, or `SHORT` perp + `YES` shield), with pre-flight margin validation + **atomic rollback** if the second leg fails.
+- **2–3 Leg Voltz Combo (`POST /api/v2/combo/open`):** Zero-liquidation multi-leg parlay builder across distinct underlying assets/groups (`maxLossUsd == stakeUsd`, unified `BaseRate * min(p, 1-p)` fee, max payout capped `<= 5%` of LP vault equity).
+- **Unified `/vault` Analytics & Personal LP `pm-AMM` Attribution (`GET /api/v2/vault/analytics`):** Full institutional transparency across cumulative vault volume, gross fee inflows, `4.5%` collateral yield, counterparty MM PnL vs trader payouts, live cashflow ledger, personal LP share earnings/ROI, and downloadable PnL Flex cards.
 
 ### 3. Offchain Matching + 2-Hour Onchain Merkle Commitments (15-Day Pruning)
 - Offchain FIFO CLOB + Dynamic Gaussian pm-AMM matching delivers sub-50ms fills with zero per-order gas overhead.
