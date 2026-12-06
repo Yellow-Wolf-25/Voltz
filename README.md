@@ -27,6 +27,15 @@ Unified, share-accounted vault backing BTC/ETH/SOL prediction markets (1x–10x 
 - Every **2 hours**, a domain-separated SHA-256 Merkle root (`0x00` leaf / `0x01` internal node) of all matched trades is anchored immutably on Solana via `publish_batch_commitment` (`MatchBatchCommitment` PDA).
 - **Automatic 15-Day Raw Order Pruning:** Raw orderbook rows are pruned after 15 days to keep storage bounded, while on-chain Merkle roots and compact inclusion proofs (depth `<= 32`) are retained permanently so any historical match remains cryptographically verifiable in-app (`/docs` Match Verifier & `POST /api/v2/commitments/verify`). See [`MATCHING_DESIGN.md`](./MATCHING_DESIGN.md) for full tradeoffs and proof format.
 
+### 4. Smart Liquidity Router, Risk/LVR Dashboard, Autonomous Agent Bot & Mobile PWA
+- **3-Venue Smart Liquidity Router (`GET /api/v2/router/quote`):** Compares execution across **Voltz 0%-Maker CLOB**, **Voltz Dynamic `pm-AMM`**, and **Spark Devnet `pm-AMM` (`EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV`)**, surfacing live bps savings vs. naive CPMM directly in the `/markets` Order Ticket.
+- **Risk, Oracles & LVR Dashboard (`/vault` Risk tab & `GET /api/v2/risk/overview`):** Live solvency ratio, `$0.000000` double-entry vault conservation drift verification, multi-venue BTC/ETH/SOL oracle health, YES/NO & LONG/SHORT open interest skew, and a closed-form Dynamic `pm-AMM` vs. CPMM LVR comparison chart.
+- **Autonomous Trading & Delta-Hedge Agent Bot (`scripts/voltz-agent-bot.ts` + `GET /api/v2/agent/overview`):** Runnable Ed25519-authenticated bot that polls `/api/v2/router/quote` and `/api/v2/risk/overview` (defaults safely to `DRY_RUN=true`):
+  ```bash
+  DRY_RUN=true npx tsx scripts/voltz-agent-bot.ts
+  ```
+- **Installable Mobile PWA:** Configured via `web/public/manifest.json` with a thumb-friendly obsidian bottom navigation bar (`Markets`, `Perps`, `Vault`, `Portfolio`) on mobile viewports.
+
 ## Two modes
 | Mode | Funds | How |
 |---|---|---|

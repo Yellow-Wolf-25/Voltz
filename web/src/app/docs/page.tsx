@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Bot, Check, CheckCircle2, Copy, ExternalLink, GitBranch } from "lucide-react";
 import { MatchVerifierCard } from "@/components/MatchVerifierCard";
 import { Badge, Button, Card } from "@/components/ui";
 
@@ -15,10 +15,24 @@ const SECTIONS = [
   { id: "auth-deploy", num: "06", shortLabel: "Auth & PDA", label: "Ed25519 Auth & Program" },
   { id: "v2-markets-shield", num: "07", shortLabel: "Catalyst & Shield", label: "IPO, Catalyst & Shield" },
   { id: "match-verifier", num: "08", shortLabel: "2h Verifier", label: "Verifiable 2h Matching" },
+  { id: "router-agents", num: "09", shortLabel: "Router & Agents", label: "Smart Router & Agent SDK" },
 ];
+
+const AGENT_BOT_CMD = "DRY_RUN=true npx tsx scripts/voltz-agent-bot.ts";
 
 export default function DocsPage() {
   const [activeId, setActiveId] = useState<string>("overview");
+  const [copiedBotCmd, setCopiedBotCmd] = useState(false);
+
+  const handleCopyBotCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(AGENT_BOT_CMD);
+      setCopiedBotCmd(true);
+      setTimeout(() => setCopiedBotCmd(false), 1800);
+    } catch {
+      // ignore clipboard error
+    }
+  };
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -405,6 +419,117 @@ export default function DocsPage() {
           <section id="match-verifier" className="scroll-mt-24">
             <MatchVerifierCard />
           </section>
+
+          {/* Section 9: Smart Liquidity Router, Autonomous Agents & Bot SDK */}
+          <Card id="router-agents" padding="lg" className="scroll-mt-24 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                09 · Execution Routing &amp; Programmatic Agents
+              </span>
+              <Badge variant="volt" dot>
+                3-Venue Router + Agent SDK
+              </Badge>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
+              <span className="text-[var(--text-primary)]">Smart Liquidity Router, </span>
+              <span className="text-[var(--text-secondary)]">Autonomous Agents &amp; Bot SDK</span>
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Voltz quotes across three Solana prediction liquidity venues simultaneously and exposes an Ed25519-authenticated REST API so market makers, delta-hedgers, and autonomous agents can trade programmatically with verifiable risk invariants.
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                    <GitBranch className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
+                    3-Venue Smart Liquidity Router
+                  </span>
+                  <Badge variant="sage">vs. CPMM</Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  <code className="font-mono text-[var(--text-primary)]">GET /api/v2/router/quote</code> compares real-time execution across:
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span><strong className="font-medium text-[var(--text-primary)]">Voltz 0%-Maker CLOB:</strong> FIFO limit matching with 0% maker fee and 25% taker-fee rebates.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span><strong className="font-medium text-[var(--text-primary)]">Voltz Dynamic pm-AMM:</strong> Closed-form Gaussian curve minimizing LVR vs. naive CPMM.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span>
+                      <strong className="font-medium text-[var(--text-primary)]">Spark Devnet pm-AMM:</strong> On-chain Devnet pool (
+                      <a
+                        href="https://explorer.solana.com/address/EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV?cluster=devnet"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-mono text-[var(--text-primary)] underline"
+                      >
+                        EvWE8L…75yV <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.6} />
+                      </a>
+                      ).
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                    <Bot className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
+                    Risk Telemetry &amp; Programmatic API
+                  </span>
+                  <Badge variant="default">Ed25519</Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Agents authenticate via <code className="font-mono text-[var(--text-primary)]">POST /api/auth/login</code> and inspect real-time protocol health before sizing orders:
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--text-secondary)] font-mono">
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span><strong className="text-[var(--text-primary)]">GET /api/v2/risk/overview</strong> — solvency, $0.00 drift, oracle health &amp; LVR curve (<Link href="/vault" className="underline text-[var(--text-primary)]">view in /vault</Link>)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span><strong className="text-[var(--text-primary)]">GET /api/v2/agent/overview</strong> — rate limits, auth spec &amp; active bot sessions</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
+                    <span><strong className="text-[var(--text-primary)]">POST /api/v2/shield/open</strong> &amp; <strong className="text-[var(--text-primary)]">/combo/open</strong> — atomic delta-hedging &amp; parlays</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            {/* Copyable Autonomous Agent Bot Quickstart */}
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-[var(--text-primary)]">
+                    Autonomous Agent &amp; Voltz Shield Bot Quickstart
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    Polls Smart Router quotes &amp; Risk Overview with Ed25519 auth. Defaults safely to <code className="font-mono text-[var(--text-primary)]">DRY_RUN=true</code>.
+                  </div>
+                </div>
+                <Button variant="secondary" size="sm" onClick={() => void handleCopyBotCmd()}>
+                  {copiedBotCmd ? (
+                    <Check className="h-3.5 w-3.5 text-[var(--yes-color)]" strokeWidth={1.8} />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  )}
+                  {copiedBotCmd ? "Copied" : "Copy"}
+                </Button>
+              </div>
+              <pre className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs text-[var(--volt-text-accent)]">
+                {AGENT_BOT_CMD}
+              </pre>
+            </div>
+          </Card>
         </article>
       </div>
     </div>
