@@ -829,7 +829,137 @@ async function runAcceptanceSuite() {
     console.log("[PASS] Test 13: Dispute window, 100% invalid-market refund, and double-claim guard verified");
   }
 
-  console.log("\n=== ALL 13 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
+  // ---------------------------------------------------------------------------
+  // Test 14: 2-3 Leg Voltz Combo + LP Vault & Personal pm-AMM LP Earnings
+  // ---------------------------------------------------------------------------
+  {
+    const { engine } = createTestEngine();
+    const lpStaker = Keypair.generate().publicKey.toBase58();
+    const comboTrader = Keypair.generate().publicKey.toBase58();
+
+    // Deposit 100 SOL ($7,500) for LP staker and 10 SOL ($750) for combo trader
+    for (let i = 0; i < 10; i++) {
+      await engine.depositRealDevnetSol({
+        wallet: lpStaker,
+        txSig: `VALID_DEPOSIT_10_SOL_LP_${i}_${lpStaker.slice(0, 6)}`,
+      });
+    }
+    await engine.depositRealDevnetSol({
+      wallet: comboTrader,
+      txSig: `VALID_DEPOSIT_10_SOL_CMB_${comboTrader.slice(0, 6)}`,
+    });
+
+    const auth = {
+      wallet: comboTrader,
+      kind: "owner" as const,
+      iat: Date.now(),
+      exp: Date.now() + 60_000,
+    };
+
+    // 1. LP Staker deposits $5,000 into LP Vault
+    const lpDep = engine.depositLp(lpStaker, 5000);
+    assert.ok(lpDep.sharesMinted > 0 && lpDep.userLpBalanceUsd > 4999);
+
+    const beforeAnalytics = engine.getVaultAnalytics({ wallet: lpStaker, mode: "DEVNET_LIVE" });
+    assert.equal(beforeAnalytics.userLp.stakedPrincipalUsd, 5000);
+    assert.equal(beforeAnalytics.userLp.netEarningsUsd, 0);
+
+    // 2. Reject 1-leg combo and duplicate assetOrGroup combo
+    assert.throws(
+      () =>
+        engine.openComboPosition({
+          wallet: comboTrader,
+          stakeUsd: 50,
+          legs: [
+            { marketId: "BTC-5M", title: "BTC > Strike", assetOrGroup: "BTC", side: "YES", prob: 0.5 },
+          ],
+          auth,
+        }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    assert.throws(
+      () =>
+        engine.openComboPosition({
+          wallet: comboTrader,
+          stakeUsd: 50,
+          legs: [
+            { marketId: "BTC-5M", title: "BTC 5m", assetOrGroup: "BTC", side: "YES", prob: 0.5 },
+            { marketId: "BTC-15M", title: "BTC 15m", assetOrGroup: "btc", side: "NO", prob: 0.5 },
+          ],
+          auth,
+        }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    // 3. Open valid 3-leg Zero-Liquidation Voltz Combo (BTC + SOL + IPO)
+    const comboRes = engine.openComboPosition({
+      wallet: comboTrader,
+      stakeUsd: 100,
+      legs: [
+        { marketId: "BTC-15M", title: "BTC above strike", assetOrGroup: "BTC", side: "YES", prob: 0.5 },
+        { marketId: "SOL-15M", title: "SOL above strike", assetOrGroup: "SOL", side: "YES", prob: 0.5 },
+        { marketId: "IPO-STRIPE-VAL", title: "Stripe IPO > $90B", assetOrGroup: "STRIPE", side: "YES", prob: 0.6 },
+      ],
+      auth,
+    });
+    assert.equal(comboRes.combo.zeroLiquidation, true);
+    assert.equal(comboRes.combo.maxLossUsd, 100);
+    assert.equal(comboRes.combo.combinedProb, 0.15);
+    assert.ok(comboRes.combo.multiplier > 6.6 && comboRes.combo.potentialPayoutUsd > 660);
+    assert.ok(comboRes.combo.feeUsd > 0);
+
+    // 4. Settle combo as LOST -> LP vault captures stake as MM Win, and accrue 1 day of 4.5% collateral yield
+    const settledLoss = engine.settleComboPosition({ comboId: comboRes.combo.id, outcome: "LOST" });
+    assert.equal(settledLoss.payoutUsd, 0);
+    assert.equal(settledLoss.combo.pnlUsd, -100);
+
+    const yieldEarned = engine.accrueVaultCollateralYield("DEVNET_LIVE", 86_400);
+    assert.ok(yieldEarned > 0, "4.5% annualized reserve yield must accrue positively");
+
+    // 5. Open a 2-leg combo and settle as REFUNDED -> exact 100% stake refund
+    const combo2 = engine.openComboPosition({
+      wallet: comboTrader,
+      stakeUsd: 40,
+      legs: [
+        { marketId: "ETH-15M", title: "ETH above strike", assetOrGroup: "ETH", side: "YES", prob: 0.5 },
+        { marketId: "CAT-NVDA-EARNINGS", title: "NVDA Beat", assetOrGroup: "NVDA", side: "NO", prob: 0.5 },
+      ],
+      auth,
+    });
+    const refunded = engine.settleComboPosition({ comboId: combo2.combo.id, outcome: "REFUNDED" });
+    assert.equal(refunded.payoutUsd, 40);
+
+    // 6. Verify LP Vault & Personal pm-AMM LP Earnings attribution
+    const afterAnalytics = engine.getVaultAnalytics({ wallet: lpStaker, mode: "DEVNET_LIVE" });
+    assert.ok(afterAnalytics.vault.comboCatalystFeesUsd > 0, "Combo fees must be tracked");
+    assert.ok(afterAnalytics.vault.traderLossesCapturedUsd >= 100, "MM wins must capture lost combo stake");
+    assert.ok(afterAnalytics.vault.collateralYieldUsd > 0, "Collateral yield must be tracked");
+    assert.ok(afterAnalytics.vault.sharePriceUsd > 1, "LP share price must appreciate above $1.00");
+    assert.ok(afterAnalytics.vault.ledger.length >= 4, "Vault cashflow ledger must record events");
+
+    const u = afterAnalytics.userLp;
+    assert.equal(u.stakedPrincipalUsd, 5000);
+    assert.ok(u.currentValueUsd > 5000, `Expected LP currentValueUsd > 5000, got ${u.currentValueUsd}`);
+    assert.ok(u.netEarningsUsd > 0, `Expected positive personal LP netEarningsUsd, got ${u.netEarningsUsd}`);
+    assert.ok(u.feeEarningsUsd > 0, "Personal LP feeEarningsUsd must be > 0");
+    assert.ok(u.collateralYieldUsd > 0, "Personal LP collateralYieldUsd must be > 0");
+    assert.ok(u.mmPnlUsd > 0, "Personal LP mmPnlUsd must be > 0 from captured combo loss");
+    assert.ok(
+      Math.abs(u.feeEarningsUsd + u.collateralYieldUsd + u.mmPnlUsd - u.netEarningsUsd) <= 0.0001,
+      "Personal LP attribution must sum strictly to netEarningsUsd"
+    );
+
+    const inv = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.ok(inv.ok && inv.driftUsd <= 1.0, `Combo + LP analytics invariant drift=${inv.driftUsd}`);
+    console.log(
+      `[PASS] Test 14: 2-3 leg Voltz Combo & LP Vault personal earnings verified (LP net +$${u.netEarningsUsd.toFixed(
+        4
+      )}, share price $${afterAnalytics.vault.sharePriceUsd.toFixed(6)}, drift $${inv.driftUsd.toFixed(6)})`
+    );
+  }
+
+  console.log("\n=== ALL 14 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {

@@ -217,7 +217,7 @@ export function createInitialFallbackState(wallet: string): FullPlatformState {
         sessionSpentUsd: 0,
         sessionValidUntilMs: 0,
         referralCodeUsed: null,
-        ownReferralCode: `VOLT-${wallet.slice(0, 6).toUpperCase()}`,
+        ownReferralCode: `VOLTZ-${wallet.slice(0, 6).toUpperCase()}`,
         predictPoints: 0,
         winStreak: 0,
         totalVolumeUsd: 0,

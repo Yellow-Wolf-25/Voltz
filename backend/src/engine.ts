@@ -323,6 +323,58 @@ export interface VoltzShieldResult {
   account: WalletAccount;
 }
 
+export interface ComboLeg {
+  marketId: string;
+  title: string;
+  assetOrGroup: string;
+  side: "YES" | "NO";
+  prob: number;
+}
+
+export interface ComboTicket {
+  id: string;
+  mode: AccountMode;
+  wallet: string;
+  legs: ComboLeg[];
+  stakeUsd: number;
+  maxLossUsd: number;
+  combinedProb: number;
+  multiplier: number;
+  feeUsd: number;
+  potentialPayoutUsd: number;
+  zeroLiquidation: true;
+  status: "OPEN" | "WON" | "LOST" | "REFUNDED";
+  payoutUsd?: number;
+  pnlUsd?: number;
+  openedAtMs: number;
+}
+
+export type VaultLedgerEntryType =
+  | "FEE_INFLOW"
+  | "COLLATERAL_YIELD"
+  | "MM_WIN"
+  | "TRADER_PAYOUT"
+  | "MAKER_REBATE"
+  | "LP_STAKE"
+  | "LP_UNSTAKE";
+
+export interface VaultLedgerEntry {
+  id: string;
+  ts: number;
+  type: VaultLedgerEntryType;
+  label: string;
+  amountUsd: number;
+  direction: "IN" | "OUT";
+}
+
+export interface VaultHistoryPoint {
+  ts: number;
+  tvlUsd: number;
+  cumulativeVolumeUsd: number;
+  cumulativeNetEarningsUsd: number;
+  sharePriceUsd: number;
+}
+
 export interface PerpMarketState {
   marketId: "SOL-PERP" | "ETH-PERP" | "BTC-PERP";
   symbol: AssetSymbol;
@@ -417,10 +469,69 @@ interface ModeVaultPool {
   totalAssetsUsd: number;
   totalShares: number;
   sharesByWallet: Map<string, number>;
+  principalByWallet: Map<string, number>;
+  userEntryFeePerShare: Map<string, number>;
+  userEntryYieldPerShare: Map<string, number>;
+  realizedFeeByWallet: Map<string, number>;
+  realizedYieldByWallet: Map<string, number>;
+  accFeePerShare: number;
+  accYieldPerShare: number;
+  totalVolumeUsd: number;
+  predictionFeesUsd: number;
+  perpFeesUsd: number;
+  comboCatalystFeesUsd: number;
+  collateralYieldUsd: number;
+  traderLossesCapturedUsd: number;
+  traderPayoutsPaidUsd: number;
   cumulativeLpFeesUsd: number;
   cumulativeMakerRebatesUsd: number;
   cumulativeLvrSavedUsd: number;
   totalExternalInflowUsd: number;
+  history: VaultHistoryPoint[];
+  ledger: VaultLedgerEntry[];
+}
+
+function createInitialModeVaultPool(now = Date.now()): ModeVaultPool {
+  return {
+    totalAssetsUsd: 250_000,
+    totalShares: 250_000,
+    sharesByWallet: new Map(),
+    principalByWallet: new Map(),
+    userEntryFeePerShare: new Map(),
+    userEntryYieldPerShare: new Map(),
+    realizedFeeByWallet: new Map(),
+    realizedYieldByWallet: new Map(),
+    accFeePerShare: 0,
+    accYieldPerShare: 0,
+    totalVolumeUsd: 0,
+    predictionFeesUsd: 0,
+    perpFeesUsd: 0,
+    comboCatalystFeesUsd: 0,
+    collateralYieldUsd: 0,
+    traderLossesCapturedUsd: 0,
+    traderPayoutsPaidUsd: 0,
+    cumulativeLpFeesUsd: 0,
+    cumulativeMakerRebatesUsd: 0,
+    cumulativeLvrSavedUsd: 0,
+    totalExternalInflowUsd: 250_000,
+    history: [
+      {
+        ts: now - 3600_000,
+        tvlUsd: 250_000,
+        cumulativeVolumeUsd: 0,
+        cumulativeNetEarningsUsd: 0,
+        sharePriceUsd: 1,
+      },
+      {
+        ts: now,
+        tvlUsd: 250_000,
+        cumulativeVolumeUsd: 0,
+        cumulativeNetEarningsUsd: 0,
+        sharePriceUsd: 1,
+      },
+    ],
+    ledger: [],
+  };
 }
 
 export interface PersistedSnapshot {
@@ -473,6 +584,7 @@ export class VoltEngine {
   private perpMarkets: Map<PerpMarketState["marketId"], PerpMarketState> = new Map();
   private perpPositions: PerpPositionState[] = [];
   private catalystPositions: CatalystPositionState[] = [];
+  private comboPositions: ComboTicket[] = [];
   private disputeStates: Map<string, RoundDisputeState> = new Map();
   private claimedInvalidRefundIds: Set<string> = new Set();
   public readonly commitments: MatchingCommitmentEngine = new MatchingCommitmentEngine();
@@ -481,25 +593,9 @@ export class VoltEngine {
   private usedTxSigs: Set<string> = new Set();
   private oracles: Record<AssetSymbol, OracleTick>;
 
-  private demoVault: ModeVaultPool = {
-    totalAssetsUsd: 250_000,
-    totalShares: 250_000,
-    sharesByWallet: new Map(),
-    cumulativeLpFeesUsd: 0,
-    cumulativeMakerRebatesUsd: 0,
-    cumulativeLvrSavedUsd: 0,
-    totalExternalInflowUsd: 250_000,
-  };
+  private demoVault: ModeVaultPool = createInitialModeVaultPool();
 
-  private liveVault: ModeVaultPool = {
-    totalAssetsUsd: 250_000,
-    totalShares: 250_000,
-    sharesByWallet: new Map(),
-    cumulativeLpFeesUsd: 0,
-    cumulativeMakerRebatesUsd: 0,
-    cumulativeLvrSavedUsd: 0,
-    totalExternalInflowUsd: 250_000,
-  };
+  private liveVault: ModeVaultPool = createInitialModeVaultPool();
 
   private lpBenchmarkSeries: LpBenchmarkPoint[] = [];
   private startedAtMs = Date.now();
@@ -656,6 +752,10 @@ export class VoltEngine {
     for (const cp of this.catalystPositions) {
       if (cp.status === "OPEN" && cp.mode === mode) openCatalystMargins += cp.collateralUsd;
     }
+    let openComboMargins = 0;
+    for (const cb of this.comboPositions) {
+      if (cb.status === "OPEN" && cb.mode === mode) openComboMargins += cb.stakeUsd;
+    }
 
     const totalActualUsd = round6(
       walletBalances +
@@ -663,6 +763,7 @@ export class VoltEngine {
         openPerpMargins +
         lockedLimitMargins +
         openCatalystMargins +
+        openComboMargins +
         vault.totalAssetsUsd
     );
     const expectedUsd = round6(vault.totalExternalInflowUsd);
@@ -767,7 +868,7 @@ export class VoltEngine {
         throw new HttpStatusError(503, "Maximum active wallet registry capacity reached");
       }
       // Ensure unique referral code
-      const baseCode = `VOLT-${clean.slice(0, 6).toUpperCase()}`;
+      const baseCode = `VOLTZ-${clean.slice(0, 6).toUpperCase()}`;
       acc = {
         wallet: clean,
         emailOrSocial: sanitizeOptionalEmail(emailOrSocial) ?? null,
@@ -1162,6 +1263,7 @@ export class VoltEngine {
             pos.pnlUsd = -pos.marginUsd;
             const vault = this.getVault(pos.mode);
             vault.totalAssetsUsd = round6(vault.totalAssetsUsd + pos.marginUsd);
+            this.recordVaultSettlementDelta(vault, pos.marginUsd, 0, `${pos.seriesId} liq`, now);
             r.openInterestContracts = Math.max(0, r.openInterestContracts - pos.shares);
             this.markDirty();
           }
@@ -1233,6 +1335,13 @@ export class VoltEngine {
           Math.max(0, vault.totalAssetsUsd + pp.marginUsd - badDebt)
         );
         vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + liqFee);
+        this.recordVaultSettlementDelta(
+          vault,
+          pp.marginUsd,
+          badDebt,
+          `${pp.marketId} liq`,
+          now
+        );
         this.markDirty();
         continue;
       }
@@ -1280,8 +1389,10 @@ export class VoltEngine {
       }
     }
 
-    // 2. Accrue idle-balance yield once per second on timer (funded strictly from vault, never double-paid, never poll-farmable!)
+    // 2. Accrue idle-balance yield & 4.5% LP Vault USDC reserve yield once per second on timer
     this.accrueIdleYieldTick(now);
+    this.accrueVaultCollateralYield("DEVNET_LIVE", 1, now);
+    this.accrueVaultCollateralYield("DEMO", 1, now);
 
     // 3. Autonomous MM quote alignment (rebalances AMM odds toward fair probability without fabricating vault inflows)
     if (this.mmTickCounter % 3 === 0) {
@@ -1506,6 +1617,13 @@ export class VoltEngine {
 
         // Vault conservation: `vault += (pos.marginUsd - payoutUsd)`
         vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (pos.marginUsd - payoutUsd));
+        this.recordVaultSettlementDelta(
+          vault,
+          pos.marginUsd,
+          payoutUsd,
+          `${round.seriesId} #${round.roundNumber} settle`,
+          nowMs
+        );
 
         if (acc) {
           acc.yieldEarnedUsd = round6(acc.yieldEarnedUsd + rawYield);
@@ -1935,6 +2053,15 @@ export class VoltEngine {
       vault.cumulativeMakerRebatesUsd + totalMakerRebatePaidUsd
     );
     vault.cumulativeLvrSavedUsd = round6(vault.cumulativeLvrSavedUsd + lvrSaved);
+    this.recordVaultFeeInflow(
+      vault,
+      "PREDICTION",
+      lpRetainedFeeUsd,
+      totalNotionalExec,
+      totalMakerRebatePaidUsd,
+      `${round.seriesId} ${params.side}`,
+      now
+    );
 
     acc.totalVolumeUsd = round6(acc.totalVolumeUsd + totalNotionalExec);
     this.awardFeePoints(acc, mode, fee.totalFeeUsd);
@@ -2132,6 +2259,22 @@ export class VoltEngine {
 
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (pos.marginUsd - payoutUsd));
     vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + exitFee.totalFeeUsd);
+    this.recordVaultFeeInflow(
+      vault,
+      "PREDICTION",
+      exitFee.totalFeeUsd,
+      grossProceedsUsd,
+      0,
+      `${round.seriesId} early exit fee`,
+      now
+    );
+    this.recordVaultSettlementDelta(
+      vault,
+      pos.marginUsd,
+      round6(payoutUsd + exitFee.totalFeeUsd),
+      `${round.seriesId} early exit`,
+      now
+    );
 
     pos.settled = true;
     pos.closeReason = "EARLY_EXIT";
@@ -2308,6 +2451,15 @@ export class VoltEngine {
 
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + feeUsd);
     vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + feeUsd);
+    this.recordVaultFeeInflow(
+      vault,
+      "PERP",
+      feeUsd,
+      notionalUsd,
+      0,
+      `${pm.marketId} ${params.side} open`,
+      now
+    );
 
     const perpPos: PerpPositionState = {
       id: crypto.randomUUID(),
@@ -2373,6 +2525,20 @@ export class VoltEngine {
     // Exact vault conservation (`vault += pp.marginUsd - payoutUsd`)
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (pp.marginUsd - payoutUsd));
     vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + closeFee);
+    this.recordVaultFeeInflow(
+      vault,
+      "PERP",
+      closeFee,
+      pp.notionalUsd,
+      0,
+      `${pp.marketId} close fee`
+    );
+    this.recordVaultSettlementDelta(
+      vault,
+      pp.marginUsd,
+      round6(payoutUsd + closeFee),
+      `${pp.marketId} ${reason}`
+    );
 
     const acc = this.getOrCreateAuthenticatedWallet(pp.wallet);
     this.creditAccount(acc, pp.mode, payoutUsd);
@@ -2470,6 +2636,15 @@ export class VoltEngine {
 
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + feeUsd);
     vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + feeUsd);
+    this.recordVaultFeeInflow(
+      vault,
+      "COMBO_CATALYST",
+      feeUsd,
+      collateralUsd,
+      0,
+      `Catalyst ${marketId}`,
+      now
+    );
     acc.totalVolumeUsd = round6(acc.totalVolumeUsd + collateralUsd);
     this.awardFeePoints(acc, mode, feeUsd);
 
@@ -2553,6 +2728,14 @@ export class VoltEngine {
 
     // Exact conservation: vault += (collateral - payout)
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (pos.collateralUsd - payoutUsd));
+    if (params.outcome !== "INVALID") {
+      this.recordVaultSettlementDelta(
+        vault,
+        pos.collateralUsd,
+        payoutUsd,
+        `Catalyst ${pos.marketId} ${pos.status}`
+      );
+    }
     if (payoutUsd > 0) {
       this.creditAccount(acc, pos.mode, payoutUsd);
     }
@@ -2564,6 +2747,469 @@ export class VoltEngine {
   public getCatalystPositions(wallet?: string): CatalystPositionState[] {
     if (!wallet) return this.catalystPositions.slice(0, 50);
     return this.catalystPositions.filter((p) => p.wallet === wallet).slice(0, 50);
+  }
+
+  /**
+   * Opens a 2–3 leg Zero-Liquidation Voltz Combo (parlay).
+   * Enforces:
+   * - 2 or 3 legs with strictly distinct `assetOrGroup` and `marketId`
+   * - Unified Voltz boundary-safe fee `BaseRate * min(p, 1 - p) * Contracts`
+   * - Potential payout liability capped <= 5% of LP vault equity
+   * - `maxLossUsd == stakeUsd` (zero mid-window liquidation)
+   */
+  public openComboPosition(params: {
+    wallet: string;
+    stakeUsd: number;
+    legs: ComboLeg[];
+    auth?: AuthSessionPayload;
+  }): { combo: ComboTicket; account: WalletAccount } {
+    this.assertNotPaused();
+    const stakeUsd = round6(assertFinitePositive(params.stakeUsd, "stakeUsd", 1, 25_000));
+    if (!Array.isArray(params.legs) || (params.legs.length !== 2 && params.legs.length !== 3)) {
+      throw new HttpStatusError(400, "Voltz Combo requires 2 or 3 legs");
+    }
+
+    const seenGroups = new Set<string>();
+    const seenMarketIds = new Set<string>();
+    const normalizedLegs: ComboLeg[] = [];
+
+    for (const rawLeg of params.legs) {
+      const marketId = String(rawLeg?.marketId || "").trim().slice(0, 64);
+      const title = String(rawLeg?.title || marketId).trim().slice(0, 140);
+      const fallbackGroup = marketId.split("-")[0] || marketId;
+      const assetOrGroup = String(rawLeg?.assetOrGroup || fallbackGroup)
+        .trim()
+        .toUpperCase()
+        .slice(0, 48);
+      const side = rawLeg?.side === "NO" ? "NO" : rawLeg?.side === "YES" ? "YES" : null;
+      const prob = round6(assertFinitePositive(rawLeg?.prob, "leg.prob", 0.05, 0.95));
+
+      if (!marketId || !assetOrGroup || !side) {
+        throw new HttpStatusError(400, "Each combo leg must specify marketId, assetOrGroup, side, and prob");
+      }
+      if (seenMarketIds.has(marketId) || seenGroups.has(assetOrGroup)) {
+        throw new HttpStatusError(
+          400,
+          `Duplicate underlying asset or event group '${assetOrGroup}' is not allowed in a Voltz Combo`
+        );
+      }
+      seenMarketIds.add(marketId);
+      seenGroups.add(assetOrGroup);
+      normalizedLegs.push({ marketId, title, assetOrGroup, side, prob });
+    }
+
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet);
+    const now = Date.now();
+    if (!this.tradeLimiter.check(acc.wallet, now)) {
+      throw new HttpStatusError(429, "Trade rate limit exceeded (max 20 orders/min)");
+    }
+
+    const mode = acc.activeMode;
+    const vault = this.getVault(mode);
+
+    const rawCombinedProb = normalizedLegs.reduce((prod, l) => prod * l.prob, 1);
+    const combinedProb = round6(Math.max(0.02, Math.min(0.9, rawCombinedProb)));
+    const multiplier = round6(1 / combinedProb);
+    const potentialPayoutUsd = round6(stakeUsd * multiplier);
+
+    const maxVaultLiability = round6(Math.max(0, potentialPayoutUsd - stakeUsd));
+    if (maxVaultLiability > vault.totalAssetsUsd * 0.05) {
+      throw new HttpStatusError(
+        400,
+        `Combo payout liability ($${maxVaultLiability.toFixed(2)}) exceeds 5% LP vault risk cap`
+      );
+    }
+
+    // Unified Voltz boundary-safe fee: BaseRate * min(p, 1 - p) * Contracts
+    const minP = Math.min(combinedProb, 1 - combinedProb);
+    const contracts = stakeUsd / combinedProb;
+    const discount = acc.referralCodeUsed ? 0.9 : 1.0;
+    const feeUsd = round6(
+      Math.max(0.01, contracts * (this.baseTakerFeeBps / 10000) * minP * discount)
+    );
+    const totalUpfront = round6(stakeUsd + feeUsd);
+
+    if (params.auth) this.enforceSessionGuard(acc, params.auth, totalUpfront);
+    this.debitAccount(acc, mode, totalUpfront);
+
+    vault.totalAssetsUsd = round6(vault.totalAssetsUsd + feeUsd);
+    vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + feeUsd);
+    this.recordVaultFeeInflow(
+      vault,
+      "COMBO_CATALYST",
+      feeUsd,
+      stakeUsd,
+      0,
+      `Voltz Combo (${normalizedLegs.length} legs)`,
+      now
+    );
+
+    acc.totalVolumeUsd = round6(acc.totalVolumeUsd + stakeUsd);
+    this.awardFeePoints(acc, mode, feeUsd);
+
+    const combo: ComboTicket = {
+      id: `cmb_${crypto.randomUUID().slice(0, 12)}`,
+      mode,
+      wallet: acc.wallet,
+      legs: normalizedLegs,
+      stakeUsd,
+      maxLossUsd: stakeUsd,
+      combinedProb,
+      multiplier,
+      feeUsd,
+      potentialPayoutUsd,
+      zeroLiquidation: true,
+      status: "OPEN",
+      openedAtMs: now,
+    };
+    if (this.comboPositions.length >= 5_000) {
+      this.comboPositions.pop();
+    }
+    this.comboPositions.unshift(combo);
+
+    this.commitments.recordMatch({
+      matchId: combo.id,
+      seriesId: `COMBO-${normalizedLegs.length}L`,
+      roundNumber: 1,
+      wallet: acc.wallet,
+      side: normalizedLegs[0].side,
+      orderType: "VOLTZ_COMBO",
+      contractsE6: Math.round(contracts * 1_000_000),
+      execPriceE6: Math.round(combinedProb * 1_000_000),
+      notionalE6: Math.round(stakeUsd * 1_000_000),
+      feeE6: Math.round(feeUsd * 1_000_000),
+      tsMs: now,
+    });
+
+    this.markDirty();
+    return { combo, account: acc };
+  }
+
+  /**
+   * Settles a 2–3 leg Voltz Combo (`WON`, `LOST`, or `REFUNDED`).
+   * Enforces single-settlement guard and strict double-entry LP vault conservation.
+   */
+  public settleComboPosition(params: {
+    comboId: string;
+    outcome: "WON" | "LOST" | "REFUNDED";
+  }): { combo: ComboTicket; payoutUsd: number; account: WalletAccount } {
+    const combo = this.comboPositions.find((c) => c.id === params.comboId);
+    if (!combo) throw new HttpStatusError(404, "Voltz Combo ticket not found");
+    if (combo.status !== "OPEN") {
+      throw new HttpStatusError(409, "Voltz Combo ticket already settled");
+    }
+
+    const vault = this.getVault(combo.mode);
+    const acc = this.getOrCreateAuthenticatedWallet(combo.wallet);
+
+    let payoutUsd = 0;
+    if (params.outcome === "REFUNDED") {
+      payoutUsd = combo.stakeUsd;
+      combo.status = "REFUNDED";
+    } else if (params.outcome === "WON") {
+      const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - 1000 + combo.stakeUsd);
+      payoutUsd = round6(Math.min(maxSolvencyPayout, combo.potentialPayoutUsd));
+      combo.status = "WON";
+    } else {
+      payoutUsd = 0;
+      combo.status = "LOST";
+    }
+
+    combo.payoutUsd = payoutUsd;
+    combo.pnlUsd = round6(payoutUsd - combo.stakeUsd);
+
+    vault.totalAssetsUsd = round6(vault.totalAssetsUsd + (combo.stakeUsd - payoutUsd));
+    if (params.outcome !== "REFUNDED") {
+      this.recordVaultSettlementDelta(
+        vault,
+        combo.stakeUsd,
+        payoutUsd,
+        `Voltz Combo ${combo.id} ${combo.status}`
+      );
+    }
+    if (payoutUsd > 0) {
+      this.creditAccount(acc, combo.mode, payoutUsd);
+    }
+
+    this.markDirty();
+    return { combo, payoutUsd, account: acc };
+  }
+
+  public getComboPositions(wallet?: string): ComboTicket[] {
+    if (!wallet) return this.comboPositions.slice(0, 50);
+    return this.comboPositions.filter((c) => c.wallet === wallet).slice(0, 50);
+  }
+
+  // ==================== LP VAULT ANALYTICS & PER-USER ATTRIBUTION ====================
+
+  private pushVaultLedger(
+    vault: ModeVaultPool,
+    type: VaultLedgerEntryType,
+    label: string,
+    amountUsd: number,
+    direction: "IN" | "OUT",
+    nowMs = Date.now()
+  ): void {
+    const amt = round6(amountUsd);
+    if (amt <= 0) return;
+    vault.ledger.unshift({
+      id: `vlg_${crypto.randomUUID().slice(0, 10)}`,
+      ts: nowMs,
+      type,
+      label,
+      amountUsd: amt,
+      direction,
+    });
+    if (vault.ledger.length > 50) vault.ledger.pop();
+  }
+
+  private recordVaultHistoryPoint(vault: ModeVaultPool, nowMs = Date.now()): void {
+    const sharePriceUsd =
+      vault.totalShares > 0 ? round6(vault.totalAssetsUsd / vault.totalShares) : 1;
+    const cumulativeNetEarningsUsd = round6((sharePriceUsd - 1) * vault.totalShares);
+    vault.history.push({
+      ts: nowMs,
+      tvlUsd: round6(vault.totalAssetsUsd),
+      cumulativeVolumeUsd: round6(vault.totalVolumeUsd),
+      cumulativeNetEarningsUsd,
+      sharePriceUsd,
+    });
+    if (vault.history.length > 60) vault.history.shift();
+  }
+
+  private recordVaultFeeInflow(
+    vault: ModeVaultPool,
+    category: "PREDICTION" | "PERP" | "COMBO_CATALYST",
+    retainedFeeUsd: number,
+    volumeUsd: number,
+    makerRebateUsd: number,
+    label: string,
+    nowMs = Date.now()
+  ): void {
+    vault.totalVolumeUsd = round6(vault.totalVolumeUsd + volumeUsd);
+    if (category === "PREDICTION") {
+      vault.predictionFeesUsd = round6(vault.predictionFeesUsd + retainedFeeUsd + makerRebateUsd);
+    } else if (category === "PERP") {
+      vault.perpFeesUsd = round6(vault.perpFeesUsd + retainedFeeUsd);
+    } else {
+      vault.comboCatalystFeesUsd = round6(vault.comboCatalystFeesUsd + retainedFeeUsd);
+    }
+
+    if (retainedFeeUsd > 0 && vault.totalShares > 0) {
+      vault.accFeePerShare += retainedFeeUsd / vault.totalShares;
+      this.pushVaultLedger(vault, "FEE_INFLOW", label, retainedFeeUsd, "IN", nowMs);
+    }
+    if (makerRebateUsd > 0) {
+      this.pushVaultLedger(
+        vault,
+        "MAKER_REBATE",
+        `Maker rebate · ${label}`,
+        makerRebateUsd,
+        "OUT",
+        nowMs
+      );
+    }
+    this.recordVaultHistoryPoint(vault, nowMs);
+  }
+
+  private recordVaultSettlementDelta(
+    vault: ModeVaultPool,
+    marginUsd: number,
+    payoutUsd: number,
+    label: string,
+    nowMs = Date.now()
+  ): void {
+    if (payoutUsd > marginUsd) {
+      const netPaid = round6(payoutUsd - marginUsd);
+      vault.traderPayoutsPaidUsd = round6(vault.traderPayoutsPaidUsd + netPaid);
+      this.pushVaultLedger(vault, "TRADER_PAYOUT", label, netPaid, "OUT", nowMs);
+    } else if (payoutUsd < marginUsd) {
+      const netWon = round6(marginUsd - payoutUsd);
+      vault.traderLossesCapturedUsd = round6(vault.traderLossesCapturedUsd + netWon);
+      this.pushVaultLedger(vault, "MM_WIN", label, netWon, "IN", nowMs);
+    }
+    this.recordVaultHistoryPoint(vault, nowMs);
+  }
+
+  /**
+   * Accrues 4.50% annualized USDC collateral reserve yield into the LP Vault.
+   * Credits both `totalAssetsUsd` and `totalExternalInflowUsd` identically so the
+   * double-entry accounting invariant holds with zero drift while share price appreciates.
+   */
+  public accrueVaultCollateralYield(
+    mode: AccountMode,
+    dtSec: number,
+    nowMs = Date.now()
+  ): number {
+    if (!Number.isFinite(dtSec) || dtSec <= 0) return 0;
+    const vault = this.getVault(mode);
+    if (vault.totalAssetsUsd <= 0 || vault.totalShares <= 0) return 0;
+
+    const annualRate = 0.045; // 4.5% USDC collateral reserve yield
+    const yieldDelta = round6(
+      vault.totalAssetsUsd * annualRate * (dtSec / (365.25 * 86_400))
+    );
+    if (yieldDelta <= 0) return 0;
+
+    vault.totalAssetsUsd = round6(vault.totalAssetsUsd + yieldDelta);
+    vault.totalExternalInflowUsd = round6(vault.totalExternalInflowUsd + yieldDelta);
+    vault.collateralYieldUsd = round6(vault.collateralYieldUsd + yieldDelta);
+    vault.accYieldPerShare += yieldDelta / vault.totalShares;
+
+    if (dtSec >= 60 || this.mmTickCounter % 60 === 0) {
+      this.pushVaultLedger(
+        vault,
+        "COLLATERAL_YIELD",
+        "4.5% USDC reserve collateral yield",
+        yieldDelta,
+        "IN",
+        nowMs
+      );
+      this.recordVaultHistoryPoint(vault, nowMs);
+    }
+    return yieldDelta;
+  }
+
+  private harvestUserLpAttribution(vault: ModeVaultPool, wallet: string): void {
+    const curShares = vault.sharesByWallet.get(wallet) ?? 0;
+    const entryF = vault.userEntryFeePerShare.get(wallet) ?? vault.accFeePerShare;
+    const entryY = vault.userEntryYieldPerShare.get(wallet) ?? vault.accYieldPerShare;
+    if (curShares > 0) {
+      const pendingF = curShares * Math.max(0, vault.accFeePerShare - entryF);
+      const pendingY = curShares * Math.max(0, vault.accYieldPerShare - entryY);
+      vault.realizedFeeByWallet.set(
+        wallet,
+        round6((vault.realizedFeeByWallet.get(wallet) ?? 0) + pendingF)
+      );
+      vault.realizedYieldByWallet.set(
+        wallet,
+        round6((vault.realizedYieldByWallet.get(wallet) ?? 0) + pendingY)
+      );
+    }
+    vault.userEntryFeePerShare.set(wallet, vault.accFeePerShare);
+    vault.userEntryYieldPerShare.set(wallet, vault.accYieldPerShare);
+  }
+
+  /**
+   * Returns complete LP Vault analytics & personal staker `pm-AMM` earnings attribution.
+   */
+  public getVaultAnalytics(params: { wallet?: string; mode?: AccountMode }) {
+    const cleanWallet =
+      params.wallet && isValidSolanaPubkey(params.wallet.trim())
+        ? params.wallet.trim()
+        : undefined;
+    const acc = cleanWallet ? this.wallets.get(cleanWallet) : undefined;
+    const mode: AccountMode =
+      params.mode === "DEMO" || params.mode === "DEVNET_LIVE"
+        ? params.mode
+        : acc?.activeMode ?? "DEVNET_LIVE";
+    const vault = this.getVault(mode);
+
+    const tvlUsd = round6(vault.totalAssetsUsd);
+    const totalShares = round6(vault.totalShares);
+    const sharePriceUsd = totalShares > 0 ? round6(tvlUsd / totalShares) : 1;
+
+    const grossFeeRevenueUsd = round6(
+      vault.predictionFeesUsd + vault.perpFeesUsd + vault.comboCatalystFeesUsd
+    );
+    const mmCounterpartyPnlUsd = round6(
+      vault.traderLossesCapturedUsd - vault.traderPayoutsPaidUsd
+    );
+    const netEarningsUsd = round6((sharePriceUsd - 1) * totalShares);
+
+    const elapsedYears = Math.max(
+      1 / (365.25 * 24),
+      (Date.now() - this.startedAtMs) / (365.25 * 86_400_000)
+    );
+    const realizedFeeYieldPct =
+      tvlUsd > 0
+        ? Math.min(80, (Math.max(0, netEarningsUsd) / tvlUsd / elapsedYears) * 100)
+        : 0;
+    const apyPct = Number((4.5 + realizedFeeYieldPct).toFixed(2));
+
+    let activeStakers = 1; // Genesis protocol liquidity reserve
+    for (const sh of vault.sharesByWallet.values()) {
+      if (sh > 0) activeStakers += 1;
+    }
+    const insuranceReserveUsd = round6(tvlUsd * 0.05);
+
+    const lpShares = cleanWallet ? round6(vault.sharesByWallet.get(cleanWallet) ?? 0) : 0;
+    const stakedPrincipalUsd = cleanWallet
+      ? round6(vault.principalByWallet.get(cleanWallet) ?? 0)
+      : 0;
+    const currentValueUsd =
+      totalShares > 0 && lpShares > 0 ? round6((lpShares / totalShares) * tvlUsd) : 0;
+    const userNetEarningsUsd = round6(currentValueUsd - stakedPrincipalUsd);
+    const roiPct =
+      stakedPrincipalUsd > 0
+        ? Number(((userNetEarningsUsd / stakedPrincipalUsd) * 100).toFixed(2))
+        : 0;
+    const poolSharePct =
+      totalShares > 0 && lpShares > 0
+        ? Number(((lpShares / totalShares) * 100).toFixed(4))
+        : 0;
+
+    const entryF = cleanWallet
+      ? vault.userEntryFeePerShare.get(cleanWallet) ?? vault.accFeePerShare
+      : vault.accFeePerShare;
+    const entryY = cleanWallet
+      ? vault.userEntryYieldPerShare.get(cleanWallet) ?? vault.accYieldPerShare
+      : vault.accYieldPerShare;
+    const feeEarningsUsd =
+      cleanWallet && lpShares > 0
+        ? round6(
+            (vault.realizedFeeByWallet.get(cleanWallet) ?? 0) +
+              lpShares * Math.max(0, vault.accFeePerShare - entryF)
+          )
+        : 0;
+    const userCollateralYieldUsd =
+      cleanWallet && lpShares > 0
+        ? round6(
+            (vault.realizedYieldByWallet.get(cleanWallet) ?? 0) +
+              lpShares * Math.max(0, vault.accYieldPerShare - entryY)
+          )
+        : 0;
+    const mmPnlUsd =
+      cleanWallet && lpShares > 0
+        ? round6(userNetEarningsUsd - feeEarningsUsd - userCollateralYieldUsd)
+        : 0;
+
+    return {
+      ok: true,
+      mode,
+      vault: {
+        tvlUsd,
+        totalShares,
+        sharePriceUsd,
+        apyPct,
+        totalVolumeUsd: round6(vault.totalVolumeUsd),
+        netEarningsUsd,
+        grossFeeRevenueUsd,
+        predictionFeesUsd: round6(vault.predictionFeesUsd),
+        perpFeesUsd: round6(vault.perpFeesUsd),
+        comboCatalystFeesUsd: round6(vault.comboCatalystFeesUsd),
+        collateralYieldUsd: round6(vault.collateralYieldUsd),
+        mmCounterpartyPnlUsd,
+        traderLossesCapturedUsd: round6(vault.traderLossesCapturedUsd),
+        traderPayoutsPaidUsd: round6(vault.traderPayoutsPaidUsd),
+        makerRebatesPaidUsd: round6(vault.cumulativeMakerRebatesUsd),
+        insuranceReserveUsd,
+        activeStakers,
+        history: vault.history.slice(-60),
+        ledger: vault.ledger.slice(0, 40),
+      },
+      userLp: {
+        stakedPrincipalUsd,
+        lpShares,
+        currentValueUsd,
+        netEarningsUsd: userNetEarningsUsd,
+        roiPct,
+        feeEarningsUsd,
+        collateralYieldUsd: userCollateralYieldUsd,
+        mmPnlUsd,
+        poolSharePct,
+      },
+    };
   }
 
   /**
@@ -2967,8 +3613,15 @@ export class VoltEngine {
       throw new HttpStatusError(400, "Deposit too small to mint LP shares");
     }
 
+    const now = Date.now();
     this.debitAccount(acc, mode, amt);
-    acc.lastLpDepositMs = Date.now();
+    acc.lastLpDepositMs = now;
+
+    this.harvestUserLpAttribution(vault, acc.wallet);
+    vault.principalByWallet.set(
+      acc.wallet,
+      round6((vault.principalByWallet.get(acc.wallet) ?? 0) + amt)
+    );
 
     vault.totalAssetsUsd = round6(vault.totalAssetsUsd + amt);
     vault.totalShares = round6(vault.totalShares + sharesMinted);
@@ -2976,6 +3629,15 @@ export class VoltEngine {
       acc.wallet,
       round6((vault.sharesByWallet.get(acc.wallet) ?? 0) + sharesMinted)
     );
+    this.pushVaultLedger(
+      vault,
+      "LP_STAKE",
+      `LP stake · ${acc.wallet.slice(0, 4)}..${acc.wallet.slice(-4)}`,
+      amt,
+      "IN",
+      now
+    );
+    this.recordVaultHistoryPoint(vault, now);
 
     const userShares = vault.sharesByWallet.get(acc.wallet) ?? 0;
     const userLpValueUsd = round6((userShares / vault.totalShares) * vault.totalAssetsUsd);
@@ -3020,7 +3682,10 @@ export class VoltEngine {
         .reduce((s, p) => s + p.shares, 0) +
       this.perpPositions
         .filter((p) => !p.closed && p.mode === mode)
-        .reduce((s, p) => s + p.marginUsd * 2, 0);
+        .reduce((s, p) => s + p.marginUsd * 2, 0) +
+      this.comboPositions
+        .filter((c) => c.status === "OPEN" && c.mode === mode)
+        .reduce((s, c) => s + c.potentialPayoutUsd, 0);
     const freeLiquidity = Math.max(0, vault.totalAssetsUsd - lockedExposure - 5000);
     if (requestedUsd > freeLiquidity) {
       throw new HttpStatusError(
@@ -3029,12 +3694,29 @@ export class VoltEngine {
       );
     }
 
+    const now = Date.now();
+    this.harvestUserLpAttribution(vault, acc.wallet);
+
     const sharesToBurn = Math.min(
       userShares,
       round6((requestedUsd * vault.totalShares) / vault.totalAssetsUsd)
     );
+    const fracRemaining = Math.max(0, Math.min(1, (userShares - sharesToBurn) / userShares));
+    vault.principalByWallet.set(
+      acc.wallet,
+      round6((vault.principalByWallet.get(acc.wallet) ?? 0) * fracRemaining)
+    );
+    vault.realizedFeeByWallet.set(
+      acc.wallet,
+      round6((vault.realizedFeeByWallet.get(acc.wallet) ?? 0) * fracRemaining)
+    );
+    vault.realizedYieldByWallet.set(
+      acc.wallet,
+      round6((vault.realizedYieldByWallet.get(acc.wallet) ?? 0) * fracRemaining)
+    );
+
     const grossUsd = round6((sharesToBurn / vault.totalShares) * vault.totalAssetsUsd);
-    const within1h = Date.now() - acc.lastLpDepositMs < 3_600_000;
+    const within1h = now - acc.lastLpDepositMs < 3_600_000;
     const exitFeeUsd = within1h ? round6(grossUsd * 0.001) : 0;
     const netOutUsd = round6(Math.max(0, grossUsd - exitFeeUsd));
 
@@ -3042,6 +3724,19 @@ export class VoltEngine {
     vault.totalShares = round6(Math.max(0, vault.totalShares - sharesToBurn));
     vault.totalAssetsUsd = round6(Math.max(0, vault.totalAssetsUsd - netOutUsd));
     vault.cumulativeLpFeesUsd = round6(vault.cumulativeLpFeesUsd + exitFeeUsd);
+    if (exitFeeUsd > 0 && vault.totalShares > 0) {
+      vault.accFeePerShare += exitFeeUsd / vault.totalShares;
+    }
+
+    this.pushVaultLedger(
+      vault,
+      "LP_UNSTAKE",
+      `LP unstake · ${acc.wallet.slice(0, 4)}..${acc.wallet.slice(-4)}`,
+      netOutUsd,
+      "OUT",
+      now
+    );
+    this.recordVaultHistoryPoint(vault, now);
 
     this.creditAccount(acc, mode, netOutUsd);
     this.markDirty();
@@ -3281,12 +3976,14 @@ export class VoltEngine {
 
     if (raw.demoVault) {
       this.demoVault = {
+        ...createInitialModeVaultPool(),
         ...raw.demoVault,
         sharesByWallet: new Map(raw.demoVault.sharesByWallet || []),
       };
     }
     if (raw.liveVault) {
       this.liveVault = {
+        ...createInitialModeVaultPool(),
         ...raw.liveVault,
         sharesByWallet: new Map(raw.liveVault.sharesByWallet || []),
       };

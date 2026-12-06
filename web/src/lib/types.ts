@@ -414,3 +414,101 @@ export interface MatchVerificationResult {
   error?: string;
 }
 
+// ============================================================================
+// Voltz Combo (2-3 Leg Zero-Liquidation Parlay) & LP Vault Analytics Types
+// ============================================================================
+
+export interface ComboLeg {
+  marketId: string;
+  title: string;
+  assetOrGroup: string;
+  side: "YES" | "NO";
+  prob: number;
+}
+
+export interface ComboTicket {
+  id: string;
+  mode?: AccountMode;
+  wallet: string;
+  legs: ComboLeg[];
+  stakeUsd: number;
+  maxLossUsd: number;
+  combinedProb: number;
+  multiplier: number;
+  feeUsd: number;
+  potentialPayoutUsd: number;
+  zeroLiquidation: true;
+  status: "OPEN" | "WON" | "LOST" | "REFUNDED";
+  payoutUsd?: number;
+  pnlUsd?: number;
+  openedAtMs: number;
+}
+
+export type VaultLedgerEntryType =
+  | "FEE_INFLOW"
+  | "COLLATERAL_YIELD"
+  | "MM_WIN"
+  | "TRADER_PAYOUT"
+  | "MAKER_REBATE"
+  | "LP_STAKE"
+  | "LP_UNSTAKE";
+
+export interface VaultLedgerEntry {
+  id: string;
+  ts: number;
+  type: VaultLedgerEntryType;
+  label: string;
+  amountUsd: number;
+  direction: "IN" | "OUT";
+}
+
+export interface VaultHistoryPoint {
+  ts: number;
+  tvlUsd: number;
+  cumulativeVolumeUsd: number;
+  cumulativeNetEarningsUsd: number;
+  sharePriceUsd: number;
+}
+
+export interface VaultAnalyticsSummary {
+  tvlUsd: number;
+  totalShares: number;
+  sharePriceUsd: number;
+  apyPct: number;
+  totalVolumeUsd: number;
+  netEarningsUsd: number;
+  grossFeeRevenueUsd: number;
+  predictionFeesUsd: number;
+  perpFeesUsd: number;
+  comboCatalystFeesUsd: number;
+  collateralYieldUsd: number;
+  mmCounterpartyPnlUsd: number;
+  traderLossesCapturedUsd: number;
+  traderPayoutsPaidUsd: number;
+  makerRebatesPaidUsd: number;
+  insuranceReserveUsd: number;
+  activeStakers: number;
+  history: VaultHistoryPoint[];
+  ledger: VaultLedgerEntry[];
+}
+
+export interface UserLpAnalytics {
+  stakedPrincipalUsd: number;
+  lpShares: number;
+  currentValueUsd: number;
+  netEarningsUsd: number;
+  roiPct: number;
+  feeEarningsUsd: number;
+  collateralYieldUsd: number;
+  mmPnlUsd: number;
+  poolSharePct: number;
+}
+
+export interface VaultAnalyticsResponse {
+  ok: boolean;
+  mode: AccountMode;
+  vault: VaultAnalyticsSummary;
+  userLp: UserLpAnalytics;
+}
+
+

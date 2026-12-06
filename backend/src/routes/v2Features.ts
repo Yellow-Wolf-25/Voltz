@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import express, { Request, Response, Router } from "express";
-import { HttpStatusError, VoltEngine } from "../engine";
+import { AccountMode, ComboLeg, HttpStatusError, VoltEngine } from "../engine";
 import {
   assertFinitePositive,
   logSecurityEvent,
@@ -768,6 +768,67 @@ export function createV2FeaturesRouter(
     }
   });
 
+  // --------------------------------------------------------------------------
+  // 5. Voltz Combo (2-3 Leg Zero-Liquidation Parlay) — Public GET, Auth POST
+  // --------------------------------------------------------------------------
+  router.get("/combo/positions", (req: Request, res: Response) => {
+    const wallet =
+      typeof req.query.wallet === "string" ? req.query.wallet.trim().slice(0, 48) : undefined;
+    res.json({
+      ok: true,
+      combos: engine.getComboPositions(wallet),
+    });
+  });
+
+  router.post("/combo/open", requireAuth, (req: Request, res: Response) => {
+    try {
+      if (engine.isPaused()) {
+        throw new HttpStatusError(503, "Protocol trading is temporarily paused");
+      }
+      const stakeUsd = assertFinitePositive(req.body?.stakeUsd, "stakeUsd", 1, 25_000);
+      const rawLegs = req.body?.legs;
+      if (!Array.isArray(rawLegs) || (rawLegs.length !== 2 && rawLegs.length !== 3)) {
+        throw new HttpStatusError(400, "legs must be an array of 2 or 3 distinct market legs");
+      }
+
+      const legs: ComboLeg[] = rawLegs.map((l: Record<string, unknown>) => ({
+        marketId: String(l?.marketId || "").trim().slice(0, 64),
+        title: String(l?.title || l?.marketId || "").trim().slice(0, 140),
+        assetOrGroup: String(l?.assetOrGroup || "").trim().slice(0, 48),
+        side: l?.side === "NO" ? "NO" : "YES",
+        prob: Number(l?.prob),
+      }));
+
+      const result = engine.openComboPosition({
+        wallet: req.auth!.wallet,
+        stakeUsd,
+        legs,
+        auth: req.auth,
+      });
+      onMutate?.();
+      res.json({
+        ok: true,
+        combo: result.combo,
+      });
+    } catch (e) {
+      handleV2Error(res, e);
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 6. LP Vault Analytics & Personal pm-AMM Staker Earnings — Public GET
+  // --------------------------------------------------------------------------
+  router.get("/vault/analytics", (req: Request, res: Response) => {
+    const wallet =
+      typeof req.query.wallet === "string" ? req.query.wallet.trim().slice(0, 48) : undefined;
+    const rawMode =
+      typeof req.query.mode === "string" ? req.query.mode.trim().toUpperCase() : undefined;
+    const mode: AccountMode | undefined =
+      rawMode === "DEMO" || rawMode === "DEVNET_LIVE" ? rawMode : undefined;
+
+    res.json(engine.getVaultAnalytics({ wallet, mode }));
+  });
+
   // Expose catalog count for diagnostics
   router.get("/status", (_req: Request, res: Response) => {
     res.json({
@@ -775,6 +836,7 @@ export function createV2FeaturesRouter(
       catalogMarketsCount: CATALOG_MARKETS.length,
       commitmentBatchesCount: commitmentBatches.size + engine.getCommitmentBatches().length,
       catalystPositionsCount: engine.getCatalystPositions().length,
+      comboPositionsCount: engine.getComboPositions().length,
       activeShieldsCount: shieldRecords.length,
     });
   });
