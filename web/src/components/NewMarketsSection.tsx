@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Scale,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -19,6 +20,7 @@ import {
   CatalogMarketCategory,
   CatalystPosition,
 } from "@/lib/types";
+import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import { Badge, Button, Card, Input, Modal, SkeletonCard, Tabs } from "@/components/ui";
 
 type FilterTab = "ALL" | CatalogMarketCategory;
@@ -127,6 +129,7 @@ export function NewMarketsSection() {
   const [collateralInput, setCollateralInput] = useState("100");
   const [submitting, setSubmitting] = useState(false);
   const [myPositions, setMyPositions] = useState<CatalystPosition[]>([]);
+  const [flexData, setFlexData] = useState<FlexCardPayload | null>(null);
 
   const fetchCatalog = useCallback(async () => {
     setLoading(true);
@@ -533,37 +536,71 @@ export function NewMarketsSection() {
             Your Active Max-Loss Event Positions ({myPositions.length})
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {myPositions.slice(0, 6).map((pos) => (
-              <div
-                key={pos.id}
-                className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs tabular-nums"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-medium text-[var(--text-primary)]">
-                    {pos.ticker} ·{" "}
-                    <span
-                      className={
-                        pos.side === "YES"
-                          ? "text-[var(--yes-color)]"
-                          : "text-[var(--no-color)]"
+            {myPositions.slice(0, 6).map((pos) => {
+              const mult =
+                pos.collateralUsd > 0 ? pos.maxPayoutUsd / pos.collateralUsd : 1;
+              return (
+                <div
+                  key={pos.id}
+                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs tabular-nums space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-medium text-[var(--text-primary)]">
+                      {pos.ticker} ·{" "}
+                      <span
+                        className={
+                          pos.side === "YES"
+                            ? "text-[var(--yes-color)]"
+                            : "text-[var(--no-color)]"
+                        }
+                      >
+                        {pos.side}
+                      </span>
+                    </span>
+                    <Badge variant="sage">ZERO-LIQ</Badge>
+                  </div>
+                  <div className="flex justify-between font-mono text-[11px] text-[var(--text-secondary)]">
+                    <span>Max Loss ${pos.maxLossUsd.toFixed(2)}</span>
+                    <span className="text-[var(--yes-color)]">
+                      Payout ${pos.maxPayoutUsd.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="pt-0.5 flex justify-end">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      fullWidth
+                      onClick={() =>
+                        setFlexData({
+                          title: pos.marketTitle,
+                          subtitle: `${pos.ticker} · Zero-Liquidation Catalyst Contract`,
+                          badgeText: `${pos.side} · ZERO-LIQ`,
+                          side: pos.side,
+                          headlineValue: `${mult.toFixed(2)}x`,
+                          headlinePositive: true,
+                          subMetricLeftLabel: "Capped Max Loss",
+                          subMetricLeftValue: `$${pos.maxLossUsd.toFixed(2)} USDC`,
+                          subMetricRightLabel: "Target Payout",
+                          subMetricRightValue: `$${pos.maxPayoutUsd.toFixed(2)} USDC`,
+                        })
                       }
                     >
-                      {pos.side}
-                    </span>
-                  </span>
-                  <Badge variant="sage">ZERO-LIQ</Badge>
+                      <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                      Share Flex
+                    </Button>
+                  </div>
                 </div>
-                <div className="mt-2 flex justify-between font-mono text-[11px] text-[var(--text-secondary)]">
-                  <span>Max Loss ${pos.maxLossUsd.toFixed(2)}</span>
-                  <span className="text-[var(--yes-color)]">
-                    Payout ${pos.maxPayoutUsd.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
+
+      <PnlFlexModal
+        open={Boolean(flexData)}
+        onClose={() => setFlexData(null)}
+        data={flexData}
+      />
     </section>
   );
 }

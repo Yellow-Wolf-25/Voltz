@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Shield, ShieldCheck, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Share2, Shield, ShieldCheck, Zap } from "lucide-react";
 import { BACKEND_URL, useVolt } from "@/context/VoltContext";
 import { VoltzShieldPosition } from "@/lib/types";
+import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
   Button,
@@ -45,6 +46,22 @@ export function PerpShieldPanel() {
   const [shieldMarginUsd, setShieldMarginUsd] = useState("25");
   const [submitting, setSubmitting] = useState(false);
   const [shields, setShields] = useState<VoltzShieldPosition[]>([]);
+  const [flexData, setFlexData] = useState<FlexCardPayload | null>(null);
+
+  const openShieldFlex = (sh: VoltzShieldPosition) => {
+    setFlexData({
+      title: `${sh.perpMarketId} ${sh.perpSide} + ${sh.shieldSeriesId} ${sh.shieldSide} Shield`,
+      subtitle: "1-Click Voltz Shield · Atomic Perp + Opposite Prediction Hedge",
+      badgeText: `SHIELD · ${sh.perpLeverage}x`,
+      side: sh.perpSide,
+      headlineValue: `${sh.perpLeverage}x HEDGED`,
+      headlinePositive: true,
+      subMetricLeftLabel: "Perp Notional",
+      subMetricLeftValue: `$${sh.perpNotionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })} USD`,
+      subMetricRightLabel: "Combined Margin",
+      subMetricRightValue: `$${sh.totalMarginUsd.toFixed(2)} USDC`,
+    });
+  };
 
   const assetPrefix = perpMarketId.split("-")[0];
   const shieldSeriesId = `${assetPrefix}-${shieldWindow}`;
@@ -143,7 +160,7 @@ export function PerpShieldPanel() {
               </Badge>
               {selectedPerp && (
                 <Badge variant="default">
-                  {selectedPerp.marketId} ${selectedPerp.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  {selectedPerp.marketId} ${selectedPerp.markPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                 </Badge>
               )}
             </div>
@@ -159,7 +176,7 @@ export function PerpShieldPanel() {
                   Leg 1 · Perpetual Position
                 </span>
                 <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                  Notional ${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                  Notional ${notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
                 </span>
               </div>
 
@@ -338,7 +355,8 @@ export function PerpShieldPanel() {
                     <TableHeaderCell>Perp Leg</TableHeaderCell>
                     <TableHeaderCell>Shield Leg</TableHeaderCell>
                     <TableHeaderCell>Protection Summary</TableHeaderCell>
-                    <TableHeaderCell className="text-right">Total Margin</TableHeaderCell>
+                    <TableHeaderCell>Total Margin</TableHeaderCell>
+                    <TableHeaderCell className="text-right">Share</TableHeaderCell>
                   </tr>
                 </TableHead>
                 <TableBody>
@@ -362,8 +380,18 @@ export function PerpShieldPanel() {
                       <TableCell className="text-xs text-[var(--text-secondary)]">
                         {sh.protectedDownsideSummary}
                       </TableCell>
-                      <TableCell className="text-right font-mono font-medium text-[var(--text-primary)]">
+                      <TableCell className="font-mono font-medium text-[var(--text-primary)]">
                         ${sh.totalMarginUsd.toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openShieldFlex(sh)}
+                        >
+                          <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          Share Flex
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -375,7 +403,7 @@ export function PerpShieldPanel() {
               {shields.slice(0, 5).map((sh) => (
                 <div
                   key={sh.shieldId}
-                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 space-y-1.5 text-xs"
+                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 space-y-2 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant={sh.perpSide === "LONG" ? "yes" : "no"}>
@@ -386,12 +414,27 @@ export function PerpShieldPanel() {
                     </span>
                   </div>
                   <p className="text-[var(--text-secondary)]">{sh.protectedDownsideSummary}</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    fullWidth
+                    onClick={() => openShieldFlex(sh)}
+                  >
+                    <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    Share Flex
+                  </Button>
                 </div>
               ))}
             </div>
           </div>
         )}
       </Card>
+
+      <PnlFlexModal
+        open={Boolean(flexData)}
+        onClose={() => setFlexData(null)}
+        data={flexData}
+      />
     </section>
   );
 }

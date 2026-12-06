@@ -2,11 +2,13 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Clock, Flame, RotateCcw, Zap } from "lucide-react";
+import { Clock, Flame, RotateCcw, Share2, Zap } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
 import { AssetSymbol, MarketRoundState, TimeframeLabel } from "@/lib/types";
 import { computeClientOrderPreview } from "@/lib/mathClient";
 import { NewMarketsSection } from "@/components/NewMarketsSection";
+import { ComboTicketPanel } from "@/components/ComboTicketPanel";
+import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
   Button,
@@ -264,6 +266,7 @@ function MarketsContent() {
   const [autoRoll, setAutoRoll] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [closingPosId, setClosingPosId] = useState<string | null>(null);
+  const [flexData, setFlexData] = useState<FlexCardPayload | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -798,7 +801,7 @@ function MarketsContent() {
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
                         <span
                           className="font-mono font-medium"
                           style={{
@@ -807,6 +810,29 @@ function MarketsContent() {
                         >
                           {estPnl >= 0 ? "+" : ""}${estPnl.toFixed(2)}
                         </span>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            const roePct =
+                              pos.marginUsd > 0 ? (estPnl / pos.marginUsd) * 100 : 0;
+                            setFlexData({
+                              title: `${selectedMarket.seriesId} · ${selectedMarket.config.title}`,
+                              subtitle: `Round #${pos.roundNumber} · Strike $${pos.strikePrice.toFixed(2)}`,
+                              badgeText: `${pos.side} · ${pos.leverage}x BOOST`,
+                              side: pos.side,
+                              headlineValue: `${roePct >= 0 ? "+" : ""}${roePct.toFixed(1)}%`,
+                              headlinePositive: estPnl >= 0,
+                              subMetricLeftLabel: "Entry / Live Odds",
+                              subMetricLeftValue: `${(pos.entrySharePrice * 100).toFixed(1)}¢ → ${(curShare * 100).toFixed(1)}¢`,
+                              subMetricRightLabel: "Unrealized PnL",
+                              subMetricRightValue: `${estPnl >= 0 ? "+" : ""}$${estPnl.toFixed(2)} USDC`,
+                            });
+                          }}
+                        >
+                          <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          Share Flex
+                        </Button>
                         <Button
                           variant="primary"
                           size="sm"
@@ -1038,8 +1064,17 @@ function MarketsContent() {
         </div>
       </div>
 
+      {/* 2–3 Leg Zero-Liquidation Voltz Combo Parlay Builder */}
+      <ComboTicketPanel />
+
       {/* IPO, Hackathon & Zero-Liquidation Max-Loss Catalyst Markets */}
       <NewMarketsSection />
+
+      <PnlFlexModal
+        open={Boolean(flexData)}
+        onClose={() => setFlexData(null)}
+        data={flexData}
+      />
     </div>
   );
 }

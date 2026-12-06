@@ -6,12 +6,14 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Layers,
+  Share2,
   ShieldAlert,
   Zap,
 } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
-import { PerpMarketState } from "@/lib/types";
+import { PerpMarketState, PerpPositionState } from "@/lib/types";
 import { PerpShieldPanel } from "@/components/PerpShieldPanel";
+import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
   Button,
@@ -90,7 +92,7 @@ function PerpChart({ perp }: { perp: PerpMarketState }) {
     <ChartWrapper
       kicker="PERPETUAL MARK ORACLE"
       title={perp.title}
-      price={`$${perp.markPrice.toLocaleString(undefined, {
+      price={`$${perp.markPrice.toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`}
@@ -103,7 +105,7 @@ function PerpChart({ perp }: { perp: PerpMarketState }) {
               Index
             </div>
             <div className="font-mono font-medium text-[var(--text-primary)]">
-              ${perp.indexPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              ${perp.indexPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <div className="px-3 py-1.5">
@@ -252,6 +254,23 @@ function PerpsContent() {
   const [slPrice, setSlPrice] = useState<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const [closingPerpId, setClosingPerpId] = useState<string | null>(null);
+  const [flexData, setFlexData] = useState<FlexCardPayload | null>(null);
+
+  const openPerpFlex = (p: PerpPositionState) => {
+    const pos = p.unrealizedPnlUsd >= 0;
+    setFlexData({
+      title: `${p.marketId} Perpetual Futures`,
+      subtitle: `Notional $${p.notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })} · Liq $${p.liquidationPrice.toFixed(2)}`,
+      badgeText: `${p.side} · ${p.leverage}x`,
+      side: p.side,
+      headlineValue: `${pos ? "+" : ""}${p.roePct.toFixed(1)}%`,
+      headlinePositive: pos,
+      subMetricLeftLabel: "Entry → Mark Price",
+      subMetricLeftValue: `$${p.entryPrice.toFixed(2)} → $${p.markPrice.toFixed(2)}`,
+      subMetricRightLabel: "Unrealized PnL",
+      subMetricRightValue: `${pos ? "+" : ""}$${p.unrealizedPnlUsd.toFixed(2)} USD`,
+    });
+  };
 
   useEffect(() => {
     const q = searchParams.get("m");
@@ -441,7 +460,7 @@ function PerpsContent() {
             {backendLive ? "Engine Live" : "Oracle Feed"}
           </Badge>
           <Badge variant="default">
-            Avail. ${availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            Avail. ${availableBalance.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Badge>
         </div>
       </div>
@@ -488,7 +507,7 @@ function PerpsContent() {
 
                 <div className="text-right space-y-1 shrink-0">
                   <div className="font-mono text-sm font-medium text-[var(--text-primary)] tabular-nums">
-                    ${m.markPrice.toLocaleString(undefined, {
+                    ${m.markPrice.toLocaleString("en-US", {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
@@ -546,7 +565,7 @@ function PerpsContent() {
                         style={{ width: `${pct}%`, backgroundColor: "var(--yes-bg)" }}
                       />
                       <span className="relative z-10 font-medium text-[var(--yes-color)]">
-                        ${b.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ${b.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                       <span className="relative z-10 text-[var(--text-primary)]">
                         {b.sizeAsset.toFixed(3)}
@@ -575,7 +594,7 @@ function PerpsContent() {
                         style={{ width: `${pct}%`, backgroundColor: "var(--no-bg)" }}
                       />
                       <span className="relative z-10 font-medium text-[var(--no-color)]">
-                        ${a.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        ${a.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                       <span className="relative z-10 text-[var(--text-primary)]">
                         {a.sizeAsset.toFixed(3)}
@@ -672,15 +691,26 @@ function PerpsContent() {
                           </div>
                         </div>
 
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          fullWidth
-                          loading={closingPerpId === p.id}
-                          onClick={() => void handleClosePerp(p.id)}
-                        >
-                          {closingPerpId === p.id ? "Closing..." : "Close Position"}
-                        </Button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            fullWidth
+                            onClick={() => openPerpFlex(p)}
+                          >
+                            <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                            Share Flex
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            fullWidth
+                            loading={closingPerpId === p.id}
+                            onClick={() => void handleClosePerp(p.id)}
+                          >
+                            {closingPerpId === p.id ? "Closing..." : "Close"}
+                          </Button>
+                        </div>
                       </div>
                     );
                   })}
@@ -722,7 +752,7 @@ function PerpsContent() {
                                 </div>
                               </TableCell>
                               <TableCell className="font-mono text-[var(--text-primary)]">
-                                ${p.notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                                ${p.notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
                               </TableCell>
                               <TableCell className="font-mono text-[var(--text-secondary)]">
                                 <span className="text-[var(--text-primary)]">
@@ -745,14 +775,24 @@ function PerpsContent() {
                                 </span>
                               </TableCell>
                               <TableCell className="text-right">
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  loading={closingPerpId === p.id}
-                                  onClick={() => void handleClosePerp(p.id)}
-                                >
-                                  Close
-                                </Button>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => openPerpFlex(p)}
+                                  >
+                                    <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                                    Share Flex
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    loading={closingPerpId === p.id}
+                                    onClick={() => void handleClosePerp(p.id)}
+                                  >
+                                    Close
+                                  </Button>
+                                </div>
                               </TableCell>
                             </TableRow>
                           );
@@ -813,7 +853,7 @@ function PerpsContent() {
                 label="Collateral Margin"
                 labelRight={
                   <span className="font-mono">
-                    Notional ${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                    Notional ${notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
                   </span>
                 }
                 prefix="$"
@@ -934,7 +974,7 @@ function PerpsContent() {
               <div className="flex items-center justify-between">
                 <span className="text-[var(--text-secondary)]">Position Size</span>
                 <span className="font-mono font-medium text-[var(--text-primary)]">
-                  {sizeAsset.toFixed(3)} {perp.symbol} (${notionalUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })})
+                  {sizeAsset.toFixed(3)} {perp.symbol} (${notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })})
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -964,6 +1004,12 @@ function PerpsContent() {
       <div className="border-t border-[var(--border-hairline)] pt-6">
         <PerpShieldPanel />
       </div>
+
+      <PnlFlexModal
+        open={Boolean(flexData)}
+        onClose={() => setFlexData(null)}
+        data={flexData}
+      />
     </div>
   );
 }
