@@ -511,4 +511,93 @@ export interface VaultAnalyticsResponse {
   userLp: UserLpAnalytics;
 }
 
+// ============================================================================
+// Smart Liquidity Router, Risk/LVR Overview & Autonomous Agent API Types
+// ============================================================================
+
+export type RouterVenueId = "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM";
+
+export interface RouterVenueQuote {
+  id: RouterVenueId;
+  label: string;
+  avgPrice: number;
+  estContracts: number;
+  feeUsd: number;
+  priceImpactBps: number;
+  recommended: boolean;
+  note: string;
+}
+
+export interface RouterQuoteResponse {
+  ok: boolean;
+  seriesId: string;
+  side: "YES" | "NO";
+  marginUsd: number;
+  bestVenue: RouterVenueId;
+  priceImprovementBps: number;
+  splitSummary: string;
+  sparkProgramId: string;
+  sparkProgramDeployedOnDevnet: boolean;
+  venues: RouterVenueQuote[];
+}
+
+export interface RiskOracleStatus {
+  asset: "BTC" | "ETH" | "SOL";
+  spotPrice: number;
+  twap5Price: number;
+  spreadBps: number;
+  stale: boolean;
+  divergent: boolean;
+  source: string;
+  updatedAtMs: number;
+}
+
+export interface LvrComparisonPoint {
+  timeElapsedPct: number;
+  pmAmmLvrPct: number;
+  cpmmLvrPct: number;
+}
+
+export interface RiskOverviewResponse {
+  ok: boolean;
+  paused: boolean;
+  solvencyRatioPct: number;
+  vaultConservationDriftUsd: number;
+  totalAssetsUsd: number;
+  totalOpenLiabilitiesUsd: number;
+  insuranceReserveUsd: number;
+  programs: {
+    voltzProgramId: string;
+    sparkPmAmmProgramId: string;
+  };
+  oracles: RiskOracleStatus[];
+  oiSkew: {
+    predictionYesUsd: number;
+    predictionNoUsd: number;
+    perpLongUsd: number;
+    perpShortUsd: number;
+  };
+  lvrComparison: LvrComparisonPoint[];
+  lvrSavedPct: number;
+}
+
+export interface AgentEndpointInfo {
+  method: string;
+  path: string;
+  description: string;
+}
+
+export interface AgentOverviewResponse {
+  ok: boolean;
+  authScheme: string;
+  endpoints: AgentEndpointInfo[];
+  botScriptPath: string;
+  rateLimits: {
+    windowSec: number;
+    maxRequests: number;
+  };
+  activeAgentSessions: number;
+}
+
+
 

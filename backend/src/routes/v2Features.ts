@@ -12,6 +12,12 @@ import {
   getCatalogMarkets,
   getMarketDisputeInfo,
 } from "../marketsCatalog";
+import {
+  SPARK_PM_AMM_PROGRAM_ID,
+  VOLTZ_PROGRAM_ID,
+  computeLvrComparisonCurve,
+  quoteSmartRoute,
+} from "../router";
 
 // ============================================================================
 // SHA-256 2-Hour Match Commitment Merkle Utilities (Bounded & Safe by Design)
@@ -827,6 +833,128 @@ export function createV2FeaturesRouter(
       rawMode === "DEMO" || rawMode === "DEVNET_LIVE" ? rawMode : undefined;
 
     res.json(engine.getVaultAnalytics({ wallet, mode }));
+  });
+
+  // --------------------------------------------------------------------------
+  // 7. Smart Liquidity Router (Voltz CLOB vs Voltz pm-AMM vs Spark Devnet pm-AMM)
+  // --------------------------------------------------------------------------
+  router.get("/router/quote", async (req: Request, res: Response) => {
+    try {
+      const seriesId =
+        typeof req.query.seriesId === "string" ? req.query.seriesId.trim().slice(0, 24) : "SOL-5M";
+      const side =
+        typeof req.query.side === "string" && req.query.side.trim().toUpperCase() === "NO"
+          ? "NO"
+          : "YES";
+      const marginUsd = assertFinitePositive(
+        req.query.marginUsd !== undefined ? Number(req.query.marginUsd) : 100,
+        "marginUsd",
+        1,
+        50_000
+      );
+      const quote = await quoteSmartRoute(engine, { seriesId, side, marginUsd });
+      res.json(quote);
+    } catch (e) {
+      handleV2Error(res, e);
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 8. Live Risk, Oracle Health, OI Skew & Closed-Form LVR vs CPMM Overview
+  // --------------------------------------------------------------------------
+  router.get("/risk/overview", (_req: Request, res: Response) => {
+    const state = engine.getFullState();
+    const invLive = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    const invDemo = engine.verifyAccountingInvariant("DEMO");
+    const vaultAnalytics = engine.getVaultAnalytics({ mode: "DEVNET_LIVE" });
+
+    let predictionYesUsd = 0;
+    let predictionNoUsd = 0;
+    for (const m of state.markets) {
+      predictionYesUsd += m.openInterestContracts * m.yesPrice;
+      predictionNoUsd += m.openInterestContracts * m.noPrice;
+    }
+    let perpLongUsd = 0;
+    let perpShortUsd = 0;
+    for (const pm of state.perpMarkets) {
+      perpLongUsd += pm.openInterestLongUsd;
+      perpShortUsd += pm.openInterestShortUsd;
+    }
+
+    const totalAssetsUsd = vaultAnalytics.vault.tvlUsd;
+    const totalOpenLiabilitiesUsd = Number(
+      (predictionYesUsd + predictionNoUsd + (perpLongUsd + perpShortUsd) * 0.15).toFixed(2)
+    );
+    const solvencyRatioPct =
+      totalOpenLiabilitiesUsd > 0
+        ? Number(Math.min(9999, (totalAssetsUsd / totalOpenLiabilitiesUsd) * 100).toFixed(1))
+        : 1000.0;
+
+    const oracles = (["BTC", "ETH", "SOL"] as const).map((asset) => {
+      const tick = state.oracles[asset];
+      return {
+        asset,
+        spotPrice: tick.price,
+        twap5Price: tick.twap5Price ?? tick.price,
+        spreadBps: tick.confBps,
+        stale: Boolean(tick.stale),
+        divergent: Boolean(tick.divergent),
+        source: tick.source,
+        updatedAtMs: tick.updatedAtMs ?? state.serverTimeMs,
+      };
+    });
+
+    const { lvrComparison, lvrSavedPct } = computeLvrComparisonCurve();
+
+    res.json({
+      ok: true,
+      paused: engine.isPaused(),
+      solvencyRatioPct,
+      vaultConservationDriftUsd: Number(Math.max(invLive.driftUsd, invDemo.driftUsd).toFixed(6)),
+      totalAssetsUsd,
+      totalOpenLiabilitiesUsd,
+      insuranceReserveUsd: vaultAnalytics.vault.insuranceReserveUsd,
+      programs: {
+        voltzProgramId: state.solana.programId || VOLTZ_PROGRAM_ID,
+        sparkPmAmmProgramId: SPARK_PM_AMM_PROGRAM_ID,
+      },
+      oracles,
+      oiSkew: {
+        predictionYesUsd: Number(predictionYesUsd.toFixed(2)),
+        predictionNoUsd: Number(predictionNoUsd.toFixed(2)),
+        perpLongUsd: Number(perpLongUsd.toFixed(2)),
+        perpShortUsd: Number(perpShortUsd.toFixed(2)),
+      },
+      lvrComparison,
+      lvrSavedPct,
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 9. Autonomous Agent SDK & Programmatic Trading API Overview
+  // --------------------------------------------------------------------------
+  router.get("/agent/overview", (_req: Request, res: Response) => {
+    const state = engine.getFullState();
+    res.json({
+      ok: true,
+      authScheme: "Ed25519 signature (voltz-login:<wallet>:<expiryMs>) -> HMAC-SHA256 Bearer token",
+      endpoints: [
+        { method: "POST", path: "/api/auth/login", description: "Verify Ed25519 wallet signature and issue HMAC bearer token" },
+        { method: "GET", path: "/api/v2/router/quote", description: "Compare Voltz CLOB, Voltz Dynamic pm-AMM, and Spark Devnet pm-AMM execution" },
+        { method: "GET", path: "/api/v2/risk/overview", description: "Live solvency ratio, conservation drift, Pyth oracle health, OI skew, and LVR curve" },
+        { method: "GET", path: "/api/v2/vault/analytics", description: "LP vault TVL, share price, fee breakdown, and personal staker attribution" },
+        { method: "POST", path: "/api/trade", description: "Execute 5m/15m/1h prediction market orders (1x-10x Voltz Boost)" },
+        { method: "POST", path: "/api/v2/shield/open", description: "Atomically pair a perp position with an opposite short-window prediction shield" },
+        { method: "POST", path: "/api/v2/combo/open", description: "Open a 2-3 leg zero-liquidation Voltz Combo parlay" },
+        { method: "POST", path: "/api/v2/commitments/verify", description: "Verify SHA-256 Merkle inclusion proofs against 2-hour on-chain batch roots" },
+      ],
+      botScriptPath: "scripts/voltz-agent-bot.ts",
+      rateLimits: {
+        windowSec: 60,
+        maxRequests: 120,
+      },
+      activeAgentSessions: state.leaderboard.length,
+    });
   });
 
   // Expose catalog count for diagnostics

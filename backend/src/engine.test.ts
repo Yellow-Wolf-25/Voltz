@@ -6,6 +6,11 @@ import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { VoltEngine, HttpStatusError } from "./engine";
 import { FIFTEEN_DAYS_MS, MatchingCommitmentEngine, TWO_HOURS_MS } from "./matchingCommitment";
+import {
+  SPARK_PM_AMM_PROGRAM_ID,
+  computeLvrComparisonCurve,
+  quoteSmartRoute,
+} from "./router";
 import { createVoltzApp } from "./index";
 import { AssetSymbol, OracleTick } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
@@ -959,7 +964,109 @@ async function runAcceptanceSuite() {
     );
   }
 
-  console.log("\n=== ALL 14 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
+  // ---------------------------------------------------------------------------
+  // Test 15: Smart Liquidity Router (incl. Spark Devnet pm-AMM), LVR vs CPMM & Risk Overview
+  // ---------------------------------------------------------------------------
+  {
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "test";
+    const { engine, bridge } = createTestEngine();
+    const app = createVoltzApp(engine, bridge);
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as { port: number }).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      // 1. Direct Smart Router quote + HTTP /api/v2/router/quote
+      const directQuote = await quoteSmartRoute(engine, {
+        seriesId: "SOL-5M",
+        side: "YES",
+        marginUsd: 100,
+        skipRpcCheck: true,
+      });
+      assert.equal(directQuote.venues.length, 3, "Must quote all 3 liquidity venues");
+      assert.equal(
+        directQuote.venues.filter((v) => v.recommended).length,
+        1,
+        "Exactly one venue must be recommended"
+      );
+      assert.equal(directQuote.sparkProgramId, SPARK_PM_AMM_PROGRAM_ID);
+      assert.ok(directQuote.priceImprovementBps > 0, "Smart Router must beat naive CPMM");
+
+      const routerRes = await fetch(
+        `${base}/api/v2/router/quote?seriesId=SOL-5M&side=YES&marginUsd=100`
+      );
+      assert.equal(routerRes.status, 200);
+      const routerJson = (await routerRes.json()) as {
+        ok: boolean;
+        sparkProgramId: string;
+        venues: Array<{ id: string }>;
+        priceImprovementBps: number;
+      };
+      assert.equal(routerJson.ok, true);
+      assert.equal(routerJson.sparkProgramId, SPARK_PM_AMM_PROGRAM_ID);
+      assert.equal(routerJson.venues.length, 3);
+      assert.ok(routerJson.priceImprovementBps > 0);
+
+      // 2. Closed-form Dynamic pm-AMM vs CPMM LVR mathematical dominance
+      const { lvrComparison, lvrSavedPct } = computeLvrComparisonCurve();
+      assert.ok(lvrComparison.length >= 10);
+      for (const pt of lvrComparison) {
+        if (pt.timeElapsedPct > 0) {
+          assert.ok(
+            pt.pmAmmLvrPct < pt.cpmmLvrPct,
+            `Dynamic pm-AMM LVR (${pt.pmAmmLvrPct}%) must stay strictly below CPMM (${pt.cpmmLvrPct}%) at ${pt.timeElapsedPct}%`
+          );
+        }
+      }
+      assert.ok(lvrSavedPct > 50, `Expected >50% LVR saved vs CPMM, got ${lvrSavedPct}%`);
+
+      // 3. Risk Overview & Solvency Invariant
+      const riskRes = await fetch(`${base}/api/v2/risk/overview`);
+      assert.equal(riskRes.status, 200);
+      const riskJson = (await riskRes.json()) as {
+        ok: boolean;
+        solvencyRatioPct: number;
+        vaultConservationDriftUsd: number;
+        programs: { sparkPmAmmProgramId: string };
+        oracles: Array<{ asset: string; stale: boolean; divergent: boolean }>;
+        lvrSavedPct: number;
+      };
+      assert.equal(riskJson.ok, true);
+      assert.ok(riskJson.solvencyRatioPct >= 100, "Protocol solvency ratio must be >= 100%");
+      assert.ok(
+        riskJson.vaultConservationDriftUsd <= 1e-6,
+        `Vault conservation drift must be <= 1e-6, got ${riskJson.vaultConservationDriftUsd}`
+      );
+      assert.equal(riskJson.programs.sparkPmAmmProgramId, SPARK_PM_AMM_PROGRAM_ID);
+      assert.equal(riskJson.oracles.length, 3);
+      assert.ok(riskJson.oracles.every((o) => !o.stale && !o.divergent));
+
+      // 4. Autonomous Agent Overview
+      const agentRes = await fetch(`${base}/api/v2/agent/overview`);
+      assert.equal(agentRes.status, 200);
+      const agentJson = (await agentRes.json()) as {
+        ok: boolean;
+        botScriptPath: string;
+        endpoints: unknown[];
+      };
+      assert.equal(agentJson.ok, true);
+      assert.equal(agentJson.botScriptPath, "scripts/voltz-agent-bot.ts");
+      assert.ok(agentJson.endpoints.length >= 6);
+
+      console.log(
+        `[PASS] Test 15: Smart Router (+${routerJson.priceImprovementBps} bps vs CPMM), Dynamic pm-AMM LVR dominance (${lvrSavedPct}% saved), Risk Overview (drift $${riskJson.vaultConservationDriftUsd.toFixed(
+          6
+        )}) & Agent API verified`
+      );
+    } finally {
+      srv.close();
+      process.env.NODE_ENV = prevNodeEnv;
+    }
+  }
+
+  console.log("\n=== ALL 15 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {
