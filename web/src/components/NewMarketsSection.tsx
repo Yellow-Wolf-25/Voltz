@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  BarChart3,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -116,12 +117,70 @@ function formatUtcDate(iso: string): string {
   }
 }
 
+function tileGradientStyle(market: CatalogMarket): React.CSSProperties {
+  const ticker = market.ticker.toUpperCase();
+  if (ticker.includes("NVDA")) {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(52, 211, 153, 0.16) 0%, rgba(17, 17, 19, 0.96) 62%)",
+    };
+  }
+  if (ticker.includes("TSLA")) {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(248, 113, 113, 0.15) 0%, rgba(17, 17, 19, 0.96) 62%)",
+    };
+  }
+  if (ticker.includes("SOL") || market.category === "HACKATHON") {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(232, 255, 0, 0.12) 0%, rgba(17, 17, 19, 0.96) 62%)",
+    };
+  }
+  if (market.category === "IPO") {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(129, 140, 248, 0.16) 0%, rgba(17, 17, 19, 0.96) 62%)",
+    };
+  }
+  return {
+    background:
+      "radial-gradient(120% 90% at 100% 0%, rgba(156, 175, 136, 0.14) 0%, rgba(17, 17, 19, 0.96) 62%)",
+  };
+}
+
+function buildCatalogProbSeries(market: CatalogMarket): number[] {
+  const seed = market.id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const pts: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    const progress = i / 19;
+    const wave = Math.sin((i + seed) * 0.55) * 0.045 + Math.cos(i * 0.35 + seed) * 0.025;
+    const base = market.yesPrice + wave * (1 - progress * 0.85);
+    pts.push(Math.max(0.05, Math.min(0.95, Number(base.toFixed(3)))));
+  }
+  pts[pts.length - 1] = market.yesPrice;
+  return pts;
+}
+
+function buildCatalogOrderbook(yesPrice: number) {
+  const asks = [5, 4, 3, 2, 1].map((lvl) => ({
+    price: Math.min(0.99, Number((yesPrice + lvl * 0.01).toFixed(2))),
+    shares: Math.round(140 + lvl * 55 + ((yesPrice * 100) % 23) * 4),
+  }));
+  const bids = [1, 2, 3, 4, 5].map((lvl) => ({
+    price: Math.max(0.01, Number((yesPrice - lvl * 0.01).toFixed(2))),
+    shares: Math.round(150 + lvl * 50 + ((yesPrice * 100) % 19) * 4),
+  }));
+  return { asks, bids };
+}
+
 export function NewMarketsSection() {
   const { authedPost, activeWallet, showToast } = useVolt();
   const [markets, setMarkets] = useState<CatalogMarket[]>(FALLBACK_CATALOG_MARKETS);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
   const [expandedRulesId, setExpandedRulesId] = useState<string | null>(null);
+  const [inspectMarket, setInspectMarket] = useState<CatalogMarket | null>(null);
   const [tradeTarget, setTradeTarget] = useState<{
     market: CatalogMarket;
     side: "YES" | "NO";
@@ -295,6 +354,7 @@ export function NewMarketsSection() {
                 key={market.id}
                 padding="md"
                 interactive
+                style={tileGradientStyle(market)}
                 className="flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
@@ -417,22 +477,31 @@ export function NewMarketsSection() {
                     </Button>
                   </div>
 
-                  <div className="flex items-center justify-between font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                    <span>Vol {formatUsdCompact(market.volumeUsd)}</span>
-                    <span>Liq {formatUsdCompact(market.liquidityUsd)}</span>
-                    <button
-                      type="button"
-                      aria-expanded={rulesOpen}
-                      onClick={() => setExpandedRulesId(rulesOpen ? null : market.id)}
-                      className="inline-flex items-center gap-1 font-sans font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                    >
-                      Rules
-                      {rulesOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.6} />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.6} />
-                      )}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                    <span>Auto-USDC · {market.disputeWindowHours}h Dispute</span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setInspectMarket(market)}
+                        className="inline-flex items-center gap-1 font-sans font-medium text-[var(--volt-text-accent)] hover:underline cursor-pointer"
+                      >
+                        <BarChart3 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        Chart &amp; Book
+                      </button>
+                      <button
+                        type="button"
+                        aria-expanded={rulesOpen}
+                        onClick={() => setExpandedRulesId(rulesOpen ? null : market.id)}
+                        className="inline-flex items-center gap-1 font-sans font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      >
+                        Rules
+                        {rulesOpen ? (
+                          <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.6} />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {rulesOpen && (
@@ -499,6 +568,185 @@ export function NewMarketsSection() {
           })}
         </div>
       )}
+
+      {/* Interactive Chart & pm-AMM Orderbook Modal for IPO, Hackathon & Catalyst Markets */}
+      <Modal
+        open={Boolean(inspectMarket)}
+        onClose={() => setInspectMarket(null)}
+        title={inspectMarket?.title || "Market Chart & Orderbook"}
+        subtitle={
+          inspectMarket
+            ? `${inspectMarket.category} · ${inspectMarket.ticker} · Zero-Liquidation Auto-USDC`
+            : undefined
+        }
+        icon={<BarChart3 className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />}
+      >
+        {inspectMarket &&
+          (() => {
+            const pts = buildCatalogProbSeries(inspectMarket);
+            const ob = buildCatalogOrderbook(inspectMarket.yesPrice);
+            const maxDepth = Math.max(
+              ...ob.asks.map((a) => a.shares),
+              ...ob.bids.map((b) => b.shares),
+              1
+            );
+            const w = 440;
+            const h = 140;
+            const polyPoints = pts
+              .map((p, idx) => {
+                const x = (idx / (pts.length - 1)) * w;
+                const y = h - p * (h - 16) - 8;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(" ");
+            const areaPoints = `0,${h} ${polyPoints} ${w},${h}`;
+
+            return (
+              <div className="space-y-4 text-xs">
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      YES Implied Probability Curve
+                    </span>
+                    <div className="flex items-center gap-2 font-mono">
+                      <Badge variant="yes">YES {Math.round(inspectMarket.yesPrice * 100)}¢</Badge>
+                      <Badge variant="no">NO {Math.round(inspectMarket.noPrice * 100)}¢</Badge>
+                    </div>
+                  </div>
+                  <svg
+                    viewBox={`0 0 ${w} ${h}`}
+                    className="w-full h-36 overflow-visible"
+                    role="img"
+                    aria-label={`${inspectMarket.ticker} YES probability chart`}
+                  >
+                    <defs>
+                      <linearGradient id="catProbGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#34D399" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    {[0.25, 0.5, 0.75].map((lvl) => {
+                      const y = h - lvl * (h - 16) - 8;
+                      return (
+                        <line
+                          key={lvl}
+                          x1={0}
+                          x2={w}
+                          y1={y}
+                          y2={y}
+                          stroke="var(--border-hairline)"
+                          strokeDasharray="3 3"
+                        />
+                      );
+                    })}
+                    <polygon points={areaPoints} fill="url(#catProbGrad)" />
+                    <polyline
+                      points={polyPoints}
+                      fill="none"
+                      stroke="#34D399"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                      pm-AMM + 0% Maker CLOB Orderbook
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      Spread 2¢
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 font-mono text-[11px] tabular-nums">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[10px] uppercase text-[var(--yes-color)]">
+                        <span>YES Bids</span>
+                        <span>Shares</span>
+                      </div>
+                      {ob.bids.map((b, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => {
+                            const m = inspectMarket;
+                            setInspectMarket(null);
+                            setTradeTarget({ market: m, side: "YES" });
+                          }}
+                          className="relative flex w-full items-center justify-between overflow-hidden rounded bg-[var(--bg-surface)] px-2 py-1 hover:border-[var(--yes-color)]/50 border border-transparent cursor-pointer"
+                        >
+                          <span
+                            className="pointer-events-none absolute inset-y-0 left-0 bg-[var(--yes-bg)]"
+                            style={{ width: `${(b.shares / maxDepth) * 100}%` }}
+                          />
+                          <span className="relative text-[var(--yes-color)]">
+                            {Math.round(b.price * 100)}¢
+                          </span>
+                          <span className="relative text-[var(--text-primary)]">{b.shares}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[10px] uppercase text-[var(--no-color)]">
+                        <span>YES Asks</span>
+                        <span>Shares</span>
+                      </div>
+                      {ob.asks.map((a, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => {
+                            const m = inspectMarket;
+                            setInspectMarket(null);
+                            setTradeTarget({ market: m, side: "NO" });
+                          }}
+                          className="relative flex w-full items-center justify-between overflow-hidden rounded bg-[var(--bg-surface)] px-2 py-1 hover:border-[var(--no-color)]/50 border border-transparent cursor-pointer"
+                        >
+                          <span
+                            className="pointer-events-none absolute inset-y-0 right-0 bg-[var(--no-bg)]"
+                            style={{ width: `${(a.shares / maxDepth) * 100}%` }}
+                          />
+                          <span className="relative text-[var(--no-color)]">
+                            {Math.round(a.price * 100)}¢
+                          </span>
+                          <span className="relative text-[var(--text-primary)]">{a.shares}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="yes"
+                    size="md"
+                    fullWidth
+                    onClick={() => {
+                      const m = inspectMarket;
+                      setInspectMarket(null);
+                      setTradeTarget({ market: m, side: "YES" });
+                    }}
+                  >
+                    Trade YES · {Math.round(inspectMarket.yesPrice * 100)}¢
+                  </Button>
+                  <Button
+                    variant="no"
+                    size="md"
+                    fullWidth
+                    onClick={() => {
+                      const m = inspectMarket;
+                      setInspectMarket(null);
+                      setTradeTarget({ market: m, side: "NO" });
+                    }}
+                  >
+                    Trade NO · {Math.round(inspectMarket.noPrice * 100)}¢
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
+      </Modal>
 
       {/* Zero-Liquidation Max-Loss Order Modal */}
       <Modal

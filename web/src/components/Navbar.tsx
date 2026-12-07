@@ -70,7 +70,6 @@ export function Navbar() {
     showToast,
   } = useVolt();
 
-  const [emailInput, setEmailInput] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [demoBusy, setDemoBusy] = useState(false);
@@ -733,12 +732,12 @@ export function Navbar() {
         )}
       </Modal>
 
-      {/* Modal 3: Sign-In Modal (Privy Google/Email, WalletConnect, or Solana Wallet) */}
+      {/* Modal 3: Sign-In Modal (Verified Privy Google/Email OTP, WalletConnect, or Solana Wallet) */}
       <Modal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         title="Sign in to Voltz"
-        subtitle="Sign in with Google via Privy, scan WalletConnect QR, or connect Phantom / Solflare on Solana Devnet."
+        subtitle="Verified authentication only — sign in via Privy (Google OAuth, Email OTP, or WalletConnect QR) or connect a Solana Devnet wallet."
         icon={<Wallet className="h-4 w-4" strokeWidth={1.6} />}
       >
         <div className="space-y-3">
@@ -758,50 +757,29 @@ export function Navbar() {
                   d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
                 />
               </svg>
-              Continue with Google / WalletConnect (Privy)
+              Google · Verified Email OTP · WalletConnect
             </Button>
           ) : (
-            <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 text-xs text-[var(--text-secondary)] space-y-1">
-              <div className="font-medium text-[var(--text-primary)]">
-                Google OAuth &amp; WalletConnect QR via Privy
+            <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 text-xs text-[var(--text-secondary)] space-y-1.5">
+              <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                <ShieldCheck className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
+                Verified Google &amp; Email OTP Login (Privy)
               </div>
               <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-                Set <code className="font-mono text-[var(--text-primary)]">NEXT_PUBLIC_PRIVY_APP_ID</code>{" "}
-                in your deployment environment variables and add this origin in Privy Allowed Origins
-                to enable live Google OAuth + WalletConnect QR.
+                Unverified email entry is disabled for security. Configure{" "}
+                <code className="font-mono text-[var(--text-primary)]">NEXT_PUBLIC_PRIVY_APP_ID</code>{" "}
+                in Vercel Environment Variables and whitelist this domain in Privy Allowed Origins
+                to enable verified Google OAuth, Email OTP codes, and WalletConnect QR.
               </p>
             </div>
           )}
 
-          <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-2">
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Input
-                  label="Sign in with your Email (Local Ed25519 Key)"
-                  type="email"
-                  prefix={<Mail className="h-3.5 w-3.5" strokeWidth={1.6} />}
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="Enter your email address"
-                />
-              </div>
-              <Button
-                variant="secondary"
-                size="md"
-                disabled={!emailInput.trim().includes("@")}
-                onClick={() => void loginWithWeb2Email(emailInput.trim(), "email")}
-              >
-                Continue
-              </Button>
-            </div>
-          </div>
-
           <div className="py-1 text-center text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            Or Web3 Solana Wallet
+            Or Cryptographic Solana Wallet
           </div>
 
           <Button
-            variant="secondary"
+            variant="primary"
             size="lg"
             fullWidth
             onClick={() => {
@@ -815,7 +793,7 @@ export function Navbar() {
         </div>
 
         <div className="text-center font-mono text-[11px] text-[var(--text-muted)]">
-          Active Local Keypair: {activeWallet.slice(0, 6)}...{activeWallet.slice(-4)}
+          Session Keypair: {activeWallet.slice(0, 6)}...{activeWallet.slice(-4)}
         </div>
       </Modal>
 

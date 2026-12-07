@@ -21,6 +21,26 @@ interface HedgedEarnVault {
   userAccruedYieldUsd: number;
 }
 
+function earnTileGradient(symbol: string): React.CSSProperties {
+  const s = symbol.toUpperCase();
+  if (s.includes("NVDA")) {
+    return { background: "radial-gradient(125% 95% at 100% 0%, rgba(52, 211, 153, 0.18) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+  }
+  if (s.includes("TSLA")) {
+    return { background: "radial-gradient(125% 95% at 100% 0%, rgba(248, 113, 113, 0.17) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+  }
+  if (s.includes("AAPL")) {
+    return { background: "radial-gradient(125% 95% at 100% 0%, rgba(148, 163, 184, 0.17) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+  }
+  if (s.includes("SOL")) {
+    return { background: "radial-gradient(125% 95% at 100% 0%, rgba(232, 255, 0, 0.13) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+  }
+  if (s.includes("ETH")) {
+    return { background: "radial-gradient(125% 95% at 100% 0%, rgba(129, 140, 248, 0.17) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+  }
+  return { background: "radial-gradient(125% 95% at 100% 0%, rgba(245, 158, 11, 0.16) 0%, rgba(17, 17, 19, 0.96) 65%)" };
+}
+
 export function StockEarnVaultsPanel() {
   const { activeWallet, activeMode, authedPost, refreshState, showToast } = useVolt();
   const [sector, setSector] = useState<"ALL" | "EQUITIES" | "CRYPTO">("ALL");
@@ -82,7 +102,11 @@ export function StockEarnVaultsPanel() {
     sector === "ALL" ? vaults : vaults.filter((v) => v.sector === sector);
 
   return (
-    <section aria-label="Hold-to-Earn Delta-Neutral Stock and Crypto Vaults" className="space-y-5">
+    <section
+      id="earn-stocks"
+      aria-label="Hold-to-Earn Delta-Neutral Stock and Crypto Vaults"
+      className="space-y-5 scroll-mt-20"
+    >
       <Card padding="lg" className="space-y-5">
         <CardHeader
           kicker="HOLD-TO-EARN · DELTA-NEUTRAL FUNDING VAULTS"
@@ -117,7 +141,8 @@ export function StockEarnVaultsPanel() {
           {filtered.map((v) => (
             <div
               key={v.id}
-              className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 text-xs"
+              style={earnTileGradient(v.symbol)}
+              className="flex flex-col justify-between gap-4 rounded-xl border border-[var(--border-color)] p-4 text-xs transition-colors hover:border-[var(--border-strong)]"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">

@@ -13,6 +13,57 @@ const HERO_ASSETS = [
   { symbol: "NVDA", accent: "var(--text-primary)" },
 ];
 
+const STOCK_EARN_TILES = [
+  {
+    symbol: "NVDAx",
+    name: "NVIDIA Hedged Vault",
+    apy: "21.6%",
+    sector: "Tokenized Stock",
+    glow: "radial-gradient(125% 95% at 100% 0%, rgba(52, 211, 153, 0.20) 0%, rgba(17, 17, 19, 0.96) 65%)",
+  },
+  {
+    symbol: "TSLAx",
+    name: "Tesla Hedged Vault",
+    apy: "28.2%",
+    sector: "Tokenized Stock",
+    glow: "radial-gradient(125% 95% at 100% 0%, rgba(248, 113, 113, 0.19) 0%, rgba(17, 17, 19, 0.96) 65%)",
+  },
+  {
+    symbol: "AAPLx",
+    name: "Apple Hedged Vault",
+    apy: "11.7%",
+    sector: "Tokenized Stock",
+    glow: "radial-gradient(125% 95% at 100% 0%, rgba(148, 163, 184, 0.19) 0%, rgba(17, 17, 19, 0.96) 65%)",
+  },
+  {
+    symbol: "SOL",
+    name: "Solana Funding Vault",
+    apy: "19.4%",
+    sector: "Delta-Neutral",
+    glow: "radial-gradient(125% 95% at 100% 0%, rgba(232, 255, 0, 0.14) 0%, rgba(17, 17, 19, 0.96) 65%)",
+  },
+];
+
+function assetTileGradient(symbol: string): React.CSSProperties {
+  const s = symbol.toUpperCase();
+  if (s.includes("BTC")) {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(245, 158, 11, 0.16) 0%, rgba(17, 17, 19, 0.96) 64%)",
+    };
+  }
+  if (s.includes("ETH")) {
+    return {
+      background:
+        "radial-gradient(120% 90% at 100% 0%, rgba(129, 140, 248, 0.17) 0%, rgba(17, 17, 19, 0.96) 64%)",
+    };
+  }
+  return {
+    background:
+      "radial-gradient(120% 90% at 100% 0%, rgba(52, 211, 153, 0.16) 0%, rgba(17, 17, 19, 0.96) 64%)",
+  };
+}
+
 const INFRA_PARTNERS = [
   { name: "Solana", detail: "~400ms finality" },
   { name: "Pyth", detail: "5-tick TWAP oracle" },
@@ -120,7 +171,7 @@ export default function HomePage() {
                       onClick={() => setAuthModalOpen(true)}
                       className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] underline underline-offset-4 transition-colors cursor-pointer"
                     >
-                      Or sign in with Gmail embedded Solana wallet →
+                      Or sign in via Privy (Google · Verified Email OTP · WalletConnect) →
                     </button>
                   </div>
                 )}
@@ -315,16 +366,14 @@ export default function HomePage() {
           <div className="grid grid-cols-1 divide-y md:divide-y-0 md:grid-cols-3 divide-[var(--border-hairline)] md:divide-x">
             {[
               {
-                kicker: "UNIFIED VAULT TVL",
-                value: `$${state.lpVault.tvlUsd.toLocaleString("en-US", {
-                  maximumFractionDigits: 0,
-                })}`,
-                caption: "Single share-accounted pool backing predictions & 50x perps.",
+                kicker: "MAKER LIMIT FEE",
+                value: "0.00%",
+                caption: "Zero maker fees on CLOB limit orders + 25% fee rebates.",
               },
               {
-                kicker: "OPEN COLLATERAL YIELD",
-                value: `${state.feeConfig.collateralYieldApyPct.toFixed(2)}%`,
-                caption: "Live APY accrued every second + 0.00% maker limit fees.",
+                kicker: "HOLD-TO-EARN YIELD",
+                value: "4.5%–28.2%",
+                caption: "Yield-bearing outcome shares + delta-neutral stock funding vaults.",
               },
               {
                 kicker: "SOLANA EXECUTION",
@@ -397,6 +446,7 @@ export default function HomePage() {
                       <Card
                         padding="md"
                         interactive
+                        style={assetTileGradient(mkt.config.symbol)}
                         className="flex h-full flex-col justify-between gap-5"
                       >
                         <div className="space-y-3">
@@ -497,6 +547,7 @@ export default function HomePage() {
                   <Card
                     padding="md"
                     interactive
+                    style={assetTileGradient(pm.symbol)}
                     className="flex items-center justify-between gap-4"
                   >
                     <div className="space-y-1.5 min-w-0">
@@ -534,6 +585,64 @@ export default function HomePage() {
                 </Link>
               );
             })}
+          </div>
+        </section>
+        {/* 7. Hold-to-Earn Tokenized Stocks & Crypto Gradient Tiles */}
+        <section
+          aria-labelledby="stock-earn-heading"
+          className="editorial-divider px-5 py-12 sm:px-10 sm:py-16 lg:px-12 space-y-8"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                HOLD-TO-EARN · DELTA-NEUTRAL STOCK &amp; CRYPTO VAULTS
+              </div>
+              <h2
+                id="stock-earn-heading"
+                className="text-[clamp(1.75rem,3.2vw,2.4rem)] font-medium leading-[1.12] tracking-[-0.03em]"
+              >
+                <span className="text-[var(--text-primary)]">Earn on tokenized stocks. </span>
+                <span className="text-[var(--text-secondary)]">1x Spot + 1x Short Perp.</span>
+              </h2>
+            </div>
+
+            <Link href="/vault#earn-stocks">
+              <Button variant="volt" size="md">
+                Open Earn Vaults <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STOCK_EARN_TILES.map((t) => (
+              <Link key={t.symbol} href="/vault#earn-stocks" className="block group">
+                <Card
+                  padding="md"
+                  interactive
+                  style={{ background: t.glow }}
+                  className="flex h-full flex-col justify-between gap-5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
+                      {t.symbol}
+                    </span>
+                    <Badge variant="default">{t.sector}</Badge>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="font-mono text-3xl font-medium tracking-[-0.03em] text-[var(--yes-color)] tabular-nums">
+                      {t.apy}
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">{t.name}</div>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5 text-[11px] text-[var(--text-muted)]">
+                    <span>Delta-Neutral</span>
+                    <span className="font-medium text-[var(--text-primary)] group-hover:underline">
+                      Deposit →
+                    </span>
+                  </div>
+                </Card>
+              </Link>
+            ))}
           </div>
         </section>
       </div>

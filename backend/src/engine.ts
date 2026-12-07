@@ -4112,12 +4112,22 @@ export class VoltEngine {
     this.restingOrders = raw.restingOrders || [];
     this.roundHistory = raw.roundHistory || [];
 
+    const stripLegacySeed = (pool: ModeVaultPool) => {
+      const userSharesSum = Array.from(pool.sharesByWallet.values()).reduce((a, b) => a + b, 0);
+      if (pool.totalShares >= 250_000 && pool.totalShares - userSharesSum >= 249_999) {
+        pool.totalShares = round6(Math.max(0, pool.totalShares - 250_000));
+        pool.totalAssetsUsd = round6(Math.max(0, pool.totalAssetsUsd - 250_000));
+        pool.totalExternalInflowUsd = round6(Math.max(0, pool.totalExternalInflowUsd - 250_000));
+      }
+    };
+
     if (raw.demoVault) {
       this.demoVault = {
         ...createInitialModeVaultPool(),
         ...raw.demoVault,
         sharesByWallet: new Map(raw.demoVault.sharesByWallet || []),
       };
+      stripLegacySeed(this.demoVault);
     }
     if (raw.liveVault) {
       this.liveVault = {
@@ -4125,6 +4135,7 @@ export class VoltEngine {
         ...raw.liveVault,
         sharesByWallet: new Map(raw.liveVault.sharesByWallet || []),
       };
+      stripLegacySeed(this.liveVault);
     }
 
     // Refund or settle any stale pre-restart positions/orders whose round no longer exists
