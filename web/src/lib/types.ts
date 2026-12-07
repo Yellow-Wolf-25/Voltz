@@ -340,6 +340,12 @@ export interface CatalogMarket {
     thresholdLabel: string;
     settlementWindowLabel: string;
     impliedMovePct: number;
+    historicalReactions?: {
+      avgAbsMovePct: number;
+      movedUpCount: number;
+      sampleSize: number;
+      recentMovesPct: number[];
+    };
   };
 }
 

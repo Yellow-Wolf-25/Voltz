@@ -137,6 +137,61 @@ export class SolanaBridge {
       : this.vaultEscrowPda.toBase58();
   }
 
+  /**
+   * Deterministically derives a unique Solana Devnet deposit sub-account for a user wallet
+   * using HMAC-SHA256 over server custody seeds + user wallet address.
+   * Only SOL sent directly to this user's personal sub-account can be credited to them,
+   * eliminating spoofable transaction-signature proof submission.
+   */
+  public deriveUserDepositSubAccount(wallet: string): {
+    address: string;
+    seedLabel: string;
+    keypair: Keypair;
+  } {
+    const cleanWallet = wallet.trim();
+    const masterSeed = this.keeper
+      ? Buffer.from(this.keeper.secretKey.subarray(0, 32))
+      : crypto
+          .createHash("sha256")
+          .update(process.env.VOLTZ_SUBACCOUNT_SEED || `voltz-devnet-seed:${this.programId.toBase58()}`)
+          .digest();
+    const derivedSeed = crypto
+      .createHmac("sha256", masterSeed)
+      .update(`voltz:subaccount:v1:${cleanWallet}`)
+      .digest();
+    const keypair = Keypair.fromSeed(Uint8Array.from(derivedSeed));
+    return {
+      address: keypair.publicKey.toBase58(),
+      seedLabel: "voltz:subaccount:v1",
+      keypair,
+    };
+  }
+
+  /**
+   * Reads the live on-chain Solana Devnet lamport balance of a user's deterministic sub-account.
+   */
+  public async getSubAccountBalanceLamports(wallet: string): Promise<{
+    address: string;
+    lamports: number;
+    sol: number;
+  }> {
+    const sub = this.deriveUserDepositSubAccount(wallet);
+    try {
+      const lamports = await this.connection.getBalance(sub.keypair.publicKey, "confirmed");
+      return {
+        address: sub.address,
+        lamports,
+        sol: lamports / LAMPORTS_PER_SOL,
+      };
+    } catch {
+      return {
+        address: sub.address,
+        lamports: 0,
+        sol: 0,
+      };
+    }
+  }
+
   public async start(): Promise<void> {
     await this.refreshTelemetry();
     this.timer = setInterval(() => {

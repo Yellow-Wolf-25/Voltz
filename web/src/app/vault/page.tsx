@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BACKEND_URL, useVolt } from "@/context/VoltContext";
 import { PnlFlexModal, FlexCardPayload } from "@/components/PnlFlexModal";
+import { StockEarnVaultsPanel } from "@/components/StockEarnVaultsPanel";
 import {
   Badge,
   Button,
@@ -192,100 +193,50 @@ export default function VaultPage() {
   const fallbackAnalytics = useMemo<VaultAnalyticsData>(() => {
     const tvlUsd = Math.max(10_000, state.lpVault.tvlUsd || 250_000);
     const predVol = state.markets.reduce((s, m) => s + (m.volumeUsd || 0), 0);
-    const perpVol = state.perpMarkets.reduce((s, p) => s + (p.volume24hUsd || 0) * 0.08, 0);
-    const totalVolumeUsd = Math.max(1_420_000, predVol + perpVol);
+    const perpVol = state.perpMarkets.reduce((s, p) => s + (p.volume24hUsd || 0), 0);
+    const totalVolumeUsd = predVol + perpVol;
 
-    const grossFees = Math.max(4_860, state.lpVault.cumulativeLpFeesUsd || totalVolumeUsd * 0.0034);
-    const predictionFeesUsd = grossFees * 0.46;
-    const perpFeesUsd = grossFees * 0.34;
-    const comboCatalystFeesUsd = grossFees * 0.2;
-    const collateralYieldUsd = tvlUsd * 0.045 * (14 / 365);
+    const grossFees = state.lpVault.cumulativeLpFeesUsd || 0;
+    const predictionFeesUsd = grossFees * 0.5;
+    const perpFeesUsd = grossFees * 0.35;
+    const comboCatalystFeesUsd = grossFees * 0.15;
+    const collateralYieldUsd = 0;
 
-    const traderLossesCapturedUsd = totalVolumeUsd * 0.0145;
-    const traderPayoutsPaidUsd = totalVolumeUsd * 0.0119;
-    const mmCounterpartyPnlUsd = traderLossesCapturedUsd - traderPayoutsPaidUsd;
-    const makerRebatesPaidUsd = grossFees * 0.16;
+    const traderLossesCapturedUsd = 0;
+    const traderPayoutsPaidUsd = 0;
+    const mmCounterpartyPnlUsd = 0;
+    const makerRebatesPaidUsd = state.lpVault.cumulativeMakerRebatesUsd || 0;
 
-    const netEarningsUsd =
-      grossFees + collateralYieldUsd + mmCounterpartyPnlUsd - makerRebatesPaidUsd;
-    const basePrincipalPool = Math.max(1, tvlUsd - netEarningsUsd);
-    const sharePriceUsd = Math.max(1.0001, tvlUsd / basePrincipalPool);
-    const totalShares = tvlUsd / sharePriceUsd;
-    const apyPct = Math.max(12.4, state.lpVault.estimatedAprPct || 18.6);
-    const insuranceReserveUsd = tvlUsd * 0.062;
+    const netEarningsUsd = Math.max(0, grossFees - makerRebatesPaidUsd);
+    const sharePriceUsd = 1;
+    const totalShares = tvlUsd;
+    const apyPct = state.lpVault.estimatedAprPct || 0;
+    const insuranceReserveUsd = tvlUsd * 0.05;
 
-    const history: VaultHistoryPoint[] = Array.from({ length: 16 }, (_, i) => {
-      const progress = (i + 1) / 16;
-      const wave = Math.sin(i * 0.55) * 420;
-      const pointEarnings = netEarningsUsd * progress + wave * 0.18;
-      const pointTvl = basePrincipalPool + pointEarnings;
-      return {
-        ts: DETERMINISTIC_EPOCH_MS - (15 - i) * 7_200_000,
-        tvlUsd: pointTvl,
-        cumulativeVolumeUsd: totalVolumeUsd * (0.28 + 0.72 * progress),
-        cumulativeNetEarningsUsd: Math.max(240, pointEarnings),
-        sharePriceUsd: pointTvl / basePrincipalPool,
-      };
-    });
-
-    const ledger: VaultLedgerEntry[] = [
+    const history: VaultHistoryPoint[] = [
       {
-        id: "led-1",
-        ts: DETERMINISTIC_EPOCH_MS - 120_000,
-        type: "FEE_INFLOW",
-        label: "BTC-15M & SOL-PERP boundary-safe taker fee batch",
-        amountUsd: 142.85,
-        direction: "IN",
+        ts: DETERMINISTIC_EPOCH_MS - 3_600_000,
+        tvlUsd,
+        cumulativeVolumeUsd: totalVolumeUsd,
+        cumulativeNetEarningsUsd: netEarningsUsd,
+        sharePriceUsd,
       },
       {
-        id: "led-2",
-        ts: DETERMINISTIC_EPOCH_MS - 480_000,
-        type: "MM_WIN",
-        label: "pm-AMM counterparty settlement capture (Round #2104)",
-        amountUsd: 620.4,
-        direction: "IN",
-      },
-      {
-        id: "led-3",
-        ts: DETERMINISTIC_EPOCH_MS - 940_000,
-        type: "TRADER_PAYOUT",
-        label: "Winning YES outcome settlement payout (ETH-5M)",
-        amountUsd: 418.0,
-        direction: "OUT",
-      },
-      {
-        id: "led-4",
-        ts: DETERMINISTIC_EPOCH_MS - 1_620_000,
-        type: "COLLATERAL_YIELD",
-        label: "4.5% APY open collateral yield sweep to LP share value",
-        amountUsd: 94.12,
-        direction: "IN",
-      },
-      {
-        id: "led-5",
-        ts: DETERMINISTIC_EPOCH_MS - 2_400_000,
-        type: "MAKER_REBATE",
-        label: "25% CLOB maker fee rebate distribution",
-        amountUsd: 36.2,
-        direction: "OUT",
-      },
-      {
-        id: "led-6",
-        ts: DETERMINISTIC_EPOCH_MS - 3_900_000,
-        type: "FEE_INFLOW",
-        label: "3-Leg Voltz Combo & NVDA Catalyst fee inflow",
-        amountUsd: 215.5,
-        direction: "IN",
+        ts: DETERMINISTIC_EPOCH_MS,
+        tvlUsd,
+        cumulativeVolumeUsd: totalVolumeUsd,
+        cumulativeNetEarningsUsd: netEarningsUsd,
+        sharePriceUsd,
       },
     ];
 
+    const ledger: VaultLedgerEntry[] = [];
+
     const currentValueUsd = Math.max(0, state.lpVault.userLpDepositUsd || 0);
-    const stakedPrincipalUsd =
-      currentValueUsd > 0 ? currentValueUsd / sharePriceUsd : 0;
-    const userNetEarnings = Math.max(0, currentValueUsd - stakedPrincipalUsd);
+    const stakedPrincipalUsd = currentValueUsd;
+    const userNetEarnings = 0;
     const poolSharePct = tvlUsd > 0 ? (currentValueUsd / tvlUsd) * 100 : 0;
-    const roiPct =
-      stakedPrincipalUsd > 0 ? (userNetEarnings / stakedPrincipalUsd) * 100 : 0;
+    const roiPct = 0;
 
     return {
       vault: {
@@ -305,7 +256,7 @@ export default function VaultPage() {
         traderPayoutsPaidUsd,
         makerRebatesPaidUsd,
         insuranceReserveUsd,
-        activeStakers: currentValueUsd > 0 ? 43 : 42,
+        activeStakers: currentValueUsd > 0 ? 1 : 0,
         history,
         ledger,
       },
@@ -1717,6 +1668,9 @@ export default function VaultPage() {
           </Card>
         </div>
       )}
+
+      {/* Hold-to-Earn Delta-Neutral Tokenized Stock & Crypto Funding Vaults */}
+      <StockEarnVaultsPanel />
 
       <PnlFlexModal open={Boolean(flexData)} onClose={() => setFlexData(null)} data={flexData} />
     </div>

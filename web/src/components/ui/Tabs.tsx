@@ -80,7 +80,7 @@ export function Tabs<T extends string = string>({
       role="tablist"
       aria-label={ariaLabel}
       className={[
-        "inline-flex items-center gap-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-1",
+        "inline-flex max-w-full flex-wrap sm:flex-nowrap items-center gap-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-1",
         fullWidth ? "w-full" : "",
         className,
       ]

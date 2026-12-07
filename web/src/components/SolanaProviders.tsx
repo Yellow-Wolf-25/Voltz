@@ -9,17 +9,21 @@ import "@solana/wallet-adapter-react-ui/styles.css";
 
 const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "").trim();
 
-/** Syncs real Privy Google / Email OAuth sessions into VoltContext when NEXT_PUBLIC_PRIVY_APP_ID is set */
+/** Syncs real Privy Google / Email / WalletConnect / Solana sessions into VoltContext */
 function PrivyBridge({ children }: { children: React.ReactNode }) {
-  const { ready, authenticated, user, login } = usePrivy();
-  const { setPrivyTriggerLogin, loginWithWeb2Email, web2User } = useVolt();
+  const { ready, authenticated, user, login, logout } = usePrivy();
+  const { setPrivyTriggerLogin, setPrivyLogout, loginWithWeb2Email, web2User } = useVolt();
 
   useEffect(() => {
     if (ready) {
-      setPrivyTriggerLogin(() => login);
+      setPrivyTriggerLogin(() => login());
+      setPrivyLogout(() => logout());
     }
-    return () => setPrivyTriggerLogin(null);
-  }, [ready, login, setPrivyTriggerLogin]);
+    return () => {
+      setPrivyTriggerLogin(null);
+      setPrivyLogout(null);
+    };
+  }, [ready, login, logout, setPrivyTriggerLogin, setPrivyLogout]);
 
   useEffect(() => {
     if (ready && authenticated && user && !web2User) {
@@ -67,15 +71,18 @@ export function SolanaProviders({ children }: { children: React.ReactNode }) {
           appearance: {
             theme: "dark",
             accentColor: "#E8FF00",
+            walletChainType: "solana-only",
+            walletList: [
+              "detected_solana_wallets",
+              "phantom",
+              "solflare",
+              "backpack",
+              "wallet_connect_qr",
+            ],
           },
           embeddedWallets: {
             solana: {
               createOnLogin: "users-without-wallets",
-            },
-          },
-          externalWallets: {
-            solana: {
-              chain: "solana:devnet",
             },
           },
         }}

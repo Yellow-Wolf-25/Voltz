@@ -18,6 +18,7 @@ import {
   computeLvrComparisonCurve,
   quoteSmartRoute,
 } from "../router";
+import { registerV3Routes } from "../v3Features";
 
 // ============================================================================
 // SHA-256 2-Hour Match Commitment Merkle Utilities (Bounded & Safe by Design)
@@ -968,6 +969,9 @@ export function createV2FeaturesRouter(
       activeShieldsCount: shieldRecords.length,
     });
   });
+
+  // Mount V3 Features (Prediction Credit, Yield Boost, Odds Auto-Exit, Stock Earn Vaults, Alerts & Proof)
+  registerV3Routes(router, engine);
 
   return router;
 }

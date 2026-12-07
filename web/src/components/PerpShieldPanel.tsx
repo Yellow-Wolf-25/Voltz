@@ -171,7 +171,7 @@ export function PerpShieldPanel() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Leg 1: Perpetual Position */}
             <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
                 <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
                   Leg 1 · Perpetual Position
                 </span>
@@ -255,7 +255,7 @@ export function PerpShieldPanel() {
 
             {/* Leg 2: Auto-Opposite Prediction Shield */}
             <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
                 <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-primary)]">
                   Leg 2 · Auto-Opposite Shield
                 </span>
@@ -299,7 +299,7 @@ export function PerpShieldPanel() {
                 error={shieldMarginError}
               />
 
-              <div className="flex items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs tabular-nums">
                 <span className="text-[var(--text-secondary)]">Est. Shield Payout on Wick</span>
                 <span className="font-mono font-semibold text-[var(--yes-color)]">
                   +${estShieldPayout.toFixed(2)} USDC
@@ -331,6 +331,7 @@ export function PerpShieldPanel() {
               size="lg"
               loading={submitting}
               disabled={Boolean(perpMarginError) || Boolean(shieldMarginError)}
+              className="w-full sm:w-auto shrink-0"
             >
               <Zap className="h-4 w-4" strokeWidth={1.8} />
               {submitting ? "Executing Voltz Shield..." : "Activate 1-Click Voltz Shield"}

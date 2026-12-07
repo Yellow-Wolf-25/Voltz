@@ -145,6 +145,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -343,6 +349,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -388,6 +400,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     engine.getOrCreateAuthenticatedWallet(trader);
 
@@ -575,6 +593,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -658,6 +682,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -723,6 +753,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -772,6 +808,12 @@ async function runAcceptanceSuite() {
   // ---------------------------------------------------------------------------
   {
     const { engine } = createTestEngine();
+    const lpWallet = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: lpWallet,
+      txSig: `VALID_DEPOSIT_10_SOL_LP_${lpWallet.slice(0, 6)}`,
+    });
+    engine.depositLp(lpWallet, 500);
     const trader = Keypair.generate().publicKey.toBase58();
     await engine.depositRealDevnetSol({
       wallet: trader,
@@ -1066,7 +1108,75 @@ async function runAcceptanceSuite() {
     }
   }
 
-  console.log("\n=== ALL 15 ACCEPTANCE, SECURITY & V2 ENGINE TESTS PASSED! ===");
+  // =========================================================================
+  // Test 16: Real $0 Initial TVL, Seed-Derived Sub-Account Custody & V3 Features
+  // =========================================================================
+  {
+    const { engine, bridge } = createTestEngine();
+    const initState = engine.getFullState();
+    assert.equal(initState.lpVault.tvlUsd, 0, "Initial LP vault TVL must be $0 (no fake TVL)");
+
+    const userWallet = Keypair.generate().publicKey.toBase58();
+    const sub1 = bridge.deriveUserDepositSubAccount(userWallet);
+    const sub2 = bridge.deriveUserDepositSubAccount(userWallet);
+    assert.equal(sub1.address, sub2.address, "Sub-account address must be deterministic from seeds");
+
+    // Mock 2.0 SOL arriving in user's personal seed-derived sub-account
+    bridge.getSubAccountBalanceLamports = async () => ({
+      address: sub1.address,
+      lamports: 2 * LAMPORTS_PER_SOL,
+      sol: 2.0,
+    });
+    const synced = await engine.syncSubAccountDeposit({ wallet: userWallet });
+    assert.equal(synced.subAccountAddress, sub1.address);
+    assert.equal(synced.solDeposited, 2);
+    assert.ok(synced.creditedUsd > 100, "2.0 SOL should credit >$100 USD");
+
+    // Calling sync again with no new SOL must reject (no double-crediting!)
+    await assert.rejects(
+      () => engine.syncSubAccountDeposit({ wallet: userWallet }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "test";
+    const app = createVoltzApp(engine, bridge);
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => resolve()));
+    const addr = srv.address() as { port: number };
+    const base = `http://127.0.0.1:${addr.port}`;
+    try {
+      const boostRes = await fetch(`${base}/api/v2/yield/boost-calc?stakeUsd=200&entryProb=0.4&daysHeld=30`);
+      assert.equal(boostRes.status, 200);
+      const boostJson = (await boostRes.json()) as { ok: boolean; effectiveApyIfWinPct: number; bonusOutcomeShares: number };
+      assert.equal(boostJson.ok, true);
+      assert.ok(boostJson.effectiveApyIfWinPct > 10, "Effective boosted APY at 40c should exceed 10%");
+      assert.ok(boostJson.bonusOutcomeShares > 0);
+
+      const earnRes = await fetch(`${base}/api/v2/earn/vaults`);
+      assert.equal(earnRes.status, 200);
+      const earnJson = (await earnRes.json()) as { ok: boolean; totalRealTvlUsd: number; vaults: Array<{ symbol: string }> };
+      assert.equal(earnJson.ok, true);
+      assert.equal(earnJson.totalRealTvlUsd, 0, "Earn vaults must start at $0 real TVL");
+      assert.ok(earnJson.vaults.some((v) => v.symbol === "NVDAx"), "NVDAx stock earn vault must exist");
+
+      const proofRes = await fetch(`${base}/api/v2/markets/CAT-NVDA-EARNINGS/settlement-proof`);
+      assert.equal(proofRes.status, 200);
+      const proofJson = (await proofRes.json()) as { ok: boolean; stages: unknown[]; evidenceSha256: string };
+      assert.equal(proofJson.ok, true);
+      assert.equal(proofJson.stages.length, 5);
+      assert.equal(proofJson.evidenceSha256.length, 64);
+
+      console.log(
+        `[PASS] Test 16: Real $0 initial TVL, deterministic seed sub-account (${sub1.address.slice(0, 6)}..), anti-replay sync & V3 features verified`
+      );
+    } finally {
+      srv.close();
+      process.env.NODE_ENV = prevNodeEnv;
+    }
+  }
+
+  console.log("\n=== ALL 16 ACCEPTANCE, SECURITY & V3 ENGINE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {

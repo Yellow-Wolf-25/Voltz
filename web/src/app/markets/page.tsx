@@ -18,6 +18,7 @@ import { AssetSymbol, MarketRoundState, TimeframeLabel } from "@/lib/types";
 import { computeClientOrderPreview } from "@/lib/mathClient";
 import { NewMarketsSection } from "@/components/NewMarketsSection";
 import { ComboTicketPanel } from "@/components/ComboTicketPanel";
+import { YieldBoostAlertsPanel } from "@/components/YieldBoostAlertsPanel";
 import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
@@ -1273,6 +1274,9 @@ function MarketsContent() {
           </Card>
         </div>
       </div>
+
+      {/* Yield-Bearing Outcome Shares ("Boost Without Paying Extra") & Odds Threshold Alerts */}
+      <YieldBoostAlertsPanel selectedSeriesId={selectedMarket.seriesId} />
 
       {/* 2–3 Leg Zero-Liquidation Voltz Combo Parlay Builder */}
       <ComboTicketPanel />

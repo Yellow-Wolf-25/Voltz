@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { BACKEND_URL, useVolt } from "@/context/VoltContext";
 import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
+import { PredictionCreditPanel } from "@/components/PredictionCreditPanel";
 import {
   Badge,
   Button,
@@ -1120,6 +1121,9 @@ export default function PortfolioPage() {
           </Card>
         )}
       </section>
+
+      {/* Prediction Credit: Borrow up to 35% LTV USDC against open pm-AMM YES/NO shares */}
+      <PredictionCreditPanel />
 
       <PnlFlexModal open={Boolean(flexData)} onClose={() => setFlexData(null)} data={flexData} />
     </div>

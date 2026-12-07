@@ -46,6 +46,12 @@ export interface CatalogMarket {
     thresholdLabel: string;
     settlementWindowLabel: string;
     impliedMovePct: number;
+    historicalReactions?: {
+      avgAbsMovePct: number;
+      movedUpCount: number;
+      sampleSize: number;
+      recentMovesPct: number[];
+    };
   };
 }
 
@@ -310,6 +316,12 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
       thresholdLabel: "> +7.5% Post-Earnings Close",
       settlementWindowLabel: "T+24h Auto-USDC Settlement",
       impliedMovePct: 8.2,
+      historicalReactions: {
+        avgAbsMovePct: 9.0,
+        movedUpCount: 5,
+        sampleSize: 8,
+        recentMovesPct: [16.4, 9.3, -6.4, 0.5, -8.5, 5.2, 11.1, -4.6],
+      },
     },
   },
   {
@@ -339,6 +351,12 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
       thresholdLabel: "> +6.0% Post-Earnings Close",
       settlementWindowLabel: "T+24h Auto-USDC Settlement",
       impliedMovePct: 7.4,
+      historicalReactions: {
+        avgAbsMovePct: 10.4,
+        movedUpCount: 4,
+        sampleSize: 8,
+        recentMovesPct: [-12.1, 12.1, -12.3, 21.9, 2.9, -9.8, 6.4, -5.7],
+      },
     },
   },
   {
@@ -367,6 +385,12 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
       thresholdLabel: "> +10.0% 48h TWAP Move",
       settlementWindowLabel: "T+48h Auto-USDC Settlement",
       impliedMovePct: 11.5,
+      historicalReactions: {
+        avgAbsMovePct: 12.2,
+        movedUpCount: 4,
+        sampleSize: 6,
+        recentMovesPct: [14.8, -7.2, 18.5, 9.4, -11.0, 12.3],
+      },
     },
   },
 ]);

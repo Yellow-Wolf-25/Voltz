@@ -44,6 +44,18 @@ interface StoredTokenEntry {
   exp: number;
 }
 
+export interface DepositSubAccountInfo {
+  wallet: string;
+  subAccountAddress: string;
+  seedLabel: string;
+  onChainSol: number;
+  creditedSol: number;
+  uncreditedSol: number;
+  demoUnlockFeeSol: number;
+  demoUnlocked: boolean;
+  explorerUrl: string;
+}
+
 interface VoltContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -52,13 +64,15 @@ interface VoltContextValue {
   backendLive: boolean;
   activeWallet: string;
   walletSolBalance: number;
+  subAccount: DepositSubAccountInfo | null;
+  refreshSubAccount: () => Promise<DepositSubAccountInfo | null>;
   activeMode: AccountMode;
   demoUnlocked: boolean;
   switchMode: (mode: AccountMode) => Promise<void>;
   unlockDemoWithWallet: () => Promise<void>;
-  unlockDemoWithTxSig: (txSig: string) => Promise<void>;
+  syncSubAccountDemoUnlock: () => Promise<void>;
   depositDevnetWithWallet: (solAmount: number) => Promise<void>;
-  depositDevnetWithTxSig: (txSig: string) => Promise<void>;
+  syncSubAccountDeposit: () => Promise<void>;
   withdrawDevnetUsd: (amountUsd: number) => Promise<void>;
   demoModalOpen: boolean;
   setDemoModalOpen: (v: boolean) => void;
@@ -81,6 +95,7 @@ interface VoltContextValue {
   setAuthModalOpen: (v: boolean) => void;
   privyTriggerLogin: (() => void) | null;
   setPrivyTriggerLogin: (fn: (() => void) | null) => void;
+  setPrivyLogout: (fn: (() => Promise<void>) | null) => void;
   faucetTopUp: () => Promise<void>;
   toast: { type: "ok" | "err"; text: string; url?: string | null } | null;
   showToast: (type: "ok" | "err", text: string, url?: string | null) => void;
@@ -126,14 +141,20 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
   );
   const [web2User, setWeb2User] = useState<Web2UserSession | null>(null);
   const [walletSolBalance, setWalletSolBalance] = useState<number>(0);
+  const [subAccount, setSubAccount] = useState<DepositSubAccountInfo | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [collateralModalOpen, setCollateralModalOpen] = useState(false);
   const [privyTriggerLogin, setPrivyTriggerLoginState] = useState<(() => void) | null>(null);
+  const privyLogoutRef = useRef<(() => Promise<void>) | null>(null);
 
   const setPrivyTriggerLogin = useCallback((fn: (() => void) | null) => {
     setPrivyTriggerLoginState(() => fn);
+  }, []);
+
+  const setPrivyLogout = useCallback((fn: (() => Promise<void>) | null) => {
+    privyLogoutRef.current = fn;
   }, []);
 
   // Load saved theme, local guest Ed25519 keypair, and Web2 session
@@ -445,13 +466,43 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
   const activeMode: AccountMode = state.user?.account.activeMode ?? "DEVNET_LIVE";
   const demoUnlocked = Boolean(state.user?.account.demoUnlocked);
 
-  const sendSolToProtocol = useCallback(
-    async (solAmount: number): Promise<string> => {
-      const recipientStr =
-        state.solana.treasuryWallet ||
-        state.solana.keeperPubkey ||
-        state.solana.vaultEscrowPda ||
-        "8PuxKTKCugqADTCEnPEMJzTP5Qmfs4CRGY61SUWXTEBr";
+  const refreshSubAccount = useCallback(async (): Promise<DepositSubAccountInfo | null> => {
+    if (!activeWallet) return null;
+    try {
+      const token = await ensureAuthToken();
+      const res = await fetch(`${BACKEND_URL}/api/collateral/subaccount`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (json.ok && json.subAccountAddress) {
+        const info: DepositSubAccountInfo = {
+          wallet: json.wallet,
+          subAccountAddress: json.subAccountAddress,
+          seedLabel: json.seedLabel || "voltz:subaccount:v1",
+          onChainSol: Number(json.onChainSol || 0),
+          creditedSol: Number(json.creditedSol || 0),
+          uncreditedSol: Number(json.uncreditedSol || 0),
+          demoUnlockFeeSol: Number(json.demoUnlockFeeSol || 2.5),
+          demoUnlocked: Boolean(json.demoUnlocked),
+          explorerUrl: json.explorerUrl,
+        };
+        setSubAccount(info);
+        return info;
+      }
+    } catch {
+      // offline or unauthenticated
+    }
+    return null;
+  }, [activeWallet, ensureAuthToken]);
+
+  useEffect(() => {
+    if (collateralModalOpen || demoModalOpen) {
+      void refreshSubAccount();
+    }
+  }, [collateralModalOpen, demoModalOpen, refreshSubAccount]);
+
+  const sendSolToAddress = useCallback(
+    async (recipientStr: string, solAmount: number): Promise<string> => {
       const toPubkey = new PublicKey(recipientStr);
       const lamports = Math.round(solAmount * LAMPORTS_PER_SOL);
 
@@ -473,9 +524,9 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         const bal = await connection.getBalance(localKp.publicKey, "confirmed");
         if (bal < lamports + 10_000) {
           throw new Error(
-            `Embedded wallet (${localKp.publicKey.toBase58().slice(0, 6)}..) has ${(
+            `Wallet (${localKp.publicKey.toBase58().slice(0, 6)}..) has ${(
               bal / LAMPORTS_PER_SOL
-            ).toFixed(3)} Devnet SOL. Connect Phantom/Solflare or transfer ${solAmount} Devnet SOL and paste the Tx signature below.`
+            ).toFixed(3)} Devnet SOL. Send ${solAmount} Devnet SOL to your personal sub-account address below and click Sync Balance.`
           );
         }
         const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
@@ -496,9 +547,9 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         return sig;
       }
 
-      throw new Error("Connect Phantom/Solflare on Solana Devnet or paste a confirmed Tx signature");
+      throw new Error("Connect Phantom/Solflare/WalletConnect or send Devnet SOL directly to your personal sub-account address.");
     },
-    [connected, publicKey, sendTransaction, connection, getLocalKeypairIfAvailable, state.solana]
+    [connected, publicKey, sendTransaction, connection, getLocalKeypairIfAvailable]
   );
 
   const switchMode = useCallback(
@@ -549,47 +600,59 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     [demoUnlocked, authedPost, refreshState, showToast]
   );
 
-  const unlockDemoWithWallet = useCallback(async () => {
+  const syncSubAccountDemoUnlock = useCallback(async () => {
     try {
-      const sig = await sendSolToProtocol(2.5);
-      const res = await authedPost<{ explorerUrl?: string }>("/api/mode/unlock-demo", {
-        txSig: sig,
+      const res = await authedPost<{ explorerUrl?: string }>("/api/mode/unlock-demo/sync", {
         emailOrSocial: web2User?.email,
       });
-      if (!res.ok) throw new Error(res.error || "Demo unlock verification failed");
+      if (!res.ok) throw new Error(res.error || "Could not detect 2.5 Devnet SOL in your sub-account");
       setDemoModalOpen(false);
-      await Promise.all([refreshState(), refreshWalletSolBalance()]);
+      await Promise.all([refreshState(), refreshSubAccount()]);
       showToast(
         "ok",
-        "2.5 Devnet SOL verified on-chain! Demo Mode unlocked with $2,500.00 counterpart funds.",
+        "2.5 Devnet SOL verified in your seed-derived sub-account! Demo Mode unlocked with $2,500.00 counterpart funds.",
         res.explorerUrl
       );
     } catch (e) {
       showToast("err", (e as Error).message);
     }
-  }, [sendSolToProtocol, authedPost, web2User?.email, refreshState, refreshWalletSolBalance, showToast]);
+  }, [authedPost, web2User?.email, refreshState, refreshSubAccount, showToast]);
 
-  const unlockDemoWithTxSig = useCallback(
-    async (txSig: string) => {
-      try {
-        const res = await authedPost<{ explorerUrl?: string }>("/api/mode/unlock-demo", {
-          txSig: txSig.trim(),
-          emailOrSocial: web2User?.email,
-        });
-        if (!res.ok) throw new Error(res.error || "Could not verify 2.5 Devnet SOL transaction");
-        setDemoModalOpen(false);
-        await refreshState();
-        showToast(
-          "ok",
-          "2.5 Devnet SOL verified! Demo Mode unlocked with $2,500.00 counterpart funds.",
-          res.explorerUrl
-        );
-      } catch (e) {
-        showToast("err", (e as Error).message);
+  const unlockDemoWithWallet = useCallback(async () => {
+    try {
+      const info = subAccount || (await refreshSubAccount());
+      if (!info?.subAccountAddress) {
+        throw new Error("Could not derive your personal Solana Devnet sub-account");
       }
-    },
-    [authedPost, web2User?.email, refreshState, showToast]
-  );
+      await sendSolToAddress(info.subAccountAddress, 2.5);
+      await syncSubAccountDemoUnlock();
+      await refreshWalletSolBalance();
+    } catch (e) {
+      showToast("err", (e as Error).message);
+    }
+  }, [subAccount, refreshSubAccount, sendSolToAddress, syncSubAccountDemoUnlock, refreshWalletSolBalance, showToast]);
+
+  const syncSubAccountDeposit = useCallback(async () => {
+    try {
+      const res = await authedPost<{
+        creditedUsd?: number;
+        solDeposited?: number;
+        explorerUrl?: string;
+      }>("/api/collateral/sync", {
+        emailOrSocial: web2User?.email,
+      });
+      if (!res.ok) throw new Error(res.error || "No new Devnet SOL detected in your sub-account");
+      setCollateralModalOpen(false);
+      await Promise.all([refreshState(), refreshSubAccount()]);
+      showToast(
+        "ok",
+        `Synced +${res.solDeposited?.toFixed(3)} Devnet SOL (+$${res.creditedUsd?.toFixed(2)} Real Devnet margin)!`,
+        res.explorerUrl
+      );
+    } catch (e) {
+      showToast("err", (e as Error).message);
+    }
+  }, [authedPost, web2User?.email, refreshState, refreshSubAccount, showToast]);
 
   const depositDevnetWithWallet = useCallback(
     async (solAmount: number) => {
@@ -598,54 +661,18 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       try {
-        const sig = await sendSolToProtocol(solAmount);
-        const res = await authedPost<{
-          creditedUsd?: number;
-          solDeposited?: number;
-          explorerUrl?: string;
-        }>("/api/collateral/deposit", {
-          txSig: sig,
-          emailOrSocial: web2User?.email,
-        });
-        if (!res.ok) throw new Error(res.error || "Deposit verification failed");
-        setCollateralModalOpen(false);
-        await Promise.all([refreshState(), refreshWalletSolBalance()]);
-        showToast(
-          "ok",
-          `Deposited ${res.solDeposited?.toFixed(3)} Devnet SOL (+$${res.creditedUsd?.toFixed(2)} Real Devnet margin)!`,
-          res.explorerUrl
-        );
+        const info = subAccount || (await refreshSubAccount());
+        if (!info?.subAccountAddress) {
+          throw new Error("Could not derive your personal Solana Devnet sub-account");
+        }
+        await sendSolToAddress(info.subAccountAddress, solAmount);
+        await syncSubAccountDeposit();
+        await refreshWalletSolBalance();
       } catch (e) {
         showToast("err", (e as Error).message);
       }
     },
-    [sendSolToProtocol, authedPost, web2User?.email, refreshState, refreshWalletSolBalance, showToast]
-  );
-
-  const depositDevnetWithTxSig = useCallback(
-    async (txSig: string) => {
-      try {
-        const res = await authedPost<{
-          creditedUsd?: number;
-          solDeposited?: number;
-          explorerUrl?: string;
-        }>("/api/collateral/deposit", {
-          txSig: txSig.trim(),
-          emailOrSocial: web2User?.email,
-        });
-        if (!res.ok) throw new Error(res.error || "Could not verify Devnet SOL deposit");
-        setCollateralModalOpen(false);
-        await refreshState();
-        showToast(
-          "ok",
-          `Credited +$${res.creditedUsd?.toFixed(2)} Real Devnet margin (${res.solDeposited?.toFixed(3)} SOL)!`,
-          res.explorerUrl
-        );
-      } catch (e) {
-        showToast("err", (e as Error).message);
-      }
-    },
-    [authedPost, web2User?.email, refreshState, showToast]
+    [subAccount, refreshSubAccount, sendSolToAddress, syncSubAccountDeposit, refreshWalletSolBalance, showToast]
   );
 
   const withdrawDevnetUsd = useCallback(
@@ -706,10 +733,14 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
 
   const logoutWeb2 = useCallback(() => {
     setWeb2User(null);
+    setSubAccount(null);
     try {
       localStorage.removeItem("volt_web2_session");
     } catch {
       // ignore
+    }
+    if (privyLogoutRef.current) {
+      void privyLogoutRef.current().catch(() => {});
     }
     if (connected) {
       void disconnect();
@@ -749,13 +780,15 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         backendLive,
         activeWallet,
         walletSolBalance,
+        subAccount,
+        refreshSubAccount,
         activeMode,
         demoUnlocked,
         switchMode,
         unlockDemoWithWallet,
-        unlockDemoWithTxSig,
+        syncSubAccountDemoUnlock,
         depositDevnetWithWallet,
-        depositDevnetWithTxSig,
+        syncSubAccountDeposit,
         withdrawDevnetUsd,
         demoModalOpen,
         setDemoModalOpen,
@@ -771,6 +804,7 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         setAuthModalOpen,
         privyTriggerLogin,
         setPrivyTriggerLogin,
+        setPrivyLogout,
         faucetTopUp,
         toast,
         showToast,

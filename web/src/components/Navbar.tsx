@@ -44,13 +44,15 @@ export function Navbar() {
     state,
     activeWallet,
     walletSolBalance,
+    subAccount,
+    refreshSubAccount,
     activeMode,
     demoUnlocked,
     switchMode,
     unlockDemoWithWallet,
-    unlockDemoWithTxSig,
+    syncSubAccountDemoUnlock,
     depositDevnetWithWallet,
-    depositDevnetWithTxSig,
+    syncSubAccountDeposit,
     withdrawDevnetUsd,
     demoModalOpen,
     setDemoModalOpen,
@@ -69,15 +71,12 @@ export function Navbar() {
   } = useVolt();
 
   const [emailInput, setEmailInput] = useState("");
-  const [gmailQuickOpen, setGmailQuickOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [demoTxSigInput, setDemoTxSigInput] = useState("");
   const [demoBusy, setDemoBusy] = useState(false);
 
   const [colTab, setColTab] = useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
   const [solDepositInput, setSolDepositInput] = useState("0.5");
-  const [depositTxSigInput, setDepositTxSigInput] = useState("");
   const [usdWithdrawInput, setUsdWithdrawInput] = useState("25");
   const [colBusy, setColBusy] = useState(false);
 
@@ -97,10 +96,7 @@ export function Navbar() {
   const balance = state.user?.account.balanceUsd ?? 0;
   const points = state.user?.account.predictPoints ?? 0;
   const solSpot = state.oracles.SOL?.price || 72;
-  const treasuryAddress =
-    state.solana.treasuryWallet ||
-    state.solana.keeperPubkey ||
-    "8PuxKTKCugqADTCEnPEMJzTP5Qmfs4CRGY61SUWXTEBr";
+  const subAccountAddr = subAccount?.subAccountAddress || "";
 
   function handleSignInClick() {
     if (privyTriggerLogin) {
@@ -111,8 +107,9 @@ export function Navbar() {
   }
 
   function copyAddress(addr: string) {
+    if (!addr) return;
     void navigator.clipboard?.writeText(addr);
-    showToast("ok", "Solana Devnet Vault address copied!");
+    showToast("ok", "Personal Devnet Sub-Account address copied!");
   }
 
   return (
@@ -503,40 +500,47 @@ export function Navbar() {
         </Button>
 
         <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-3 text-xs">
-          <div className="font-medium text-[var(--text-primary)]">
-            Using Gmail login or an external Devnet wallet?
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-[var(--text-primary)]">
+              Your Seed-Derived Devnet Sub-Account
+            </span>
+            <Badge variant="default">voltz:subaccount:v1</Badge>
           </div>
+          <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+            Send 2.5 Devnet SOL directly to your personal deterministic sub-account below, then click{" "}
+            <strong className="text-[var(--text-primary)]">Sync Sub-Account</strong>. No tx-signature paste required.
+          </p>
           <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] p-2 font-mono text-[11px]">
-            <span className="truncate text-[var(--text-secondary)]">{treasuryAddress}</span>
-            <Button variant="secondary" size="sm" onClick={() => copyAddress(treasuryAddress)}>
+            <span className="truncate text-[var(--text-secondary)]">
+              {subAccountAddr || "Deriving sub-account..."}
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => copyAddress(subAccountAddr)}>
               <Copy className="h-3 w-3" strokeWidth={1.6} />
               Copy
             </Button>
           </div>
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <Input
-                mono
-                value={demoTxSigInput}
-                onChange={(e) => setDemoTxSigInput(e.target.value)}
-                placeholder="Paste confirmed 2.5 SOL Devnet Tx signature..."
-                aria-label="Confirmed Devnet transaction signature"
-              />
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+            <span className="text-[var(--text-muted)]">
+              Uncredited Sub-Account Balance:{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                {(subAccount?.uncreditedSol ?? 0).toFixed(3)} SOL
+              </strong>
+            </span>
             <Button
-              variant="primary"
-              size="md"
-              disabled={demoBusy || !demoTxSigInput.trim()}
+              variant="secondary"
+              size="sm"
+              loading={demoBusy}
               onClick={async () => {
                 setDemoBusy(true);
                 try {
-                  await unlockDemoWithTxSig(demoTxSigInput);
+                  await refreshSubAccount();
+                  await syncSubAccountDemoUnlock();
                 } finally {
                   setDemoBusy(false);
                 }
               }}
             >
-              Verify Tx
+              Sync Sub-Account &amp; Unlock
             </Button>
           </div>
         </div>
@@ -627,42 +631,64 @@ export function Navbar() {
             </Button>
 
             <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-[var(--text-primary)]">
-                  Or send SOL &amp; verify Tx signature:
+                  Your Personal Seed-Derived Sub-Account
                 </span>
-                <button
-                  type="button"
-                  onClick={() => copyAddress(treasuryAddress)}
-                  className="font-medium underline text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  Copy Vault
-                </button>
+                {subAccount?.explorerUrl && (
+                  <a
+                    href={subAccount.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] underline text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Solscan <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
               </div>
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Input
-                    mono
-                    value={depositTxSigInput}
-                    onChange={(e) => setDepositTxSigInput(e.target.value)}
-                    placeholder="Confirmed Devnet Tx signature..."
-                    aria-label="Confirmed deposit transaction signature"
-                  />
+              <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                Uniquely derived from cryptographic seeds for your login. Send Devnet SOL here from
+                any wallet or faucet, then sync on-chain balance directly — zero signature-proof spoofing.
+              </p>
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] p-2 font-mono text-[11px]">
+                <span className="truncate text-[var(--text-secondary)]">
+                  {subAccountAddr || "Deriving your Devnet sub-account..."}
+                </span>
+                <Button variant="secondary" size="sm" onClick={() => copyAddress(subAccountAddr)}>
+                  <Copy className="h-3 w-3" strokeWidth={1.6} />
+                  Copy
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 tabular-nums text-[11px]">
+                <div className="space-x-3 text-[var(--text-muted)]">
+                  <span>
+                    On-Chain:{" "}
+                    <strong className="font-mono text-[var(--text-primary)]">
+                      {(subAccount?.onChainSol ?? 0).toFixed(3)} SOL
+                    </strong>
+                  </span>
+                  <span>
+                    Ready to Credit:{" "}
+                    <strong className="font-mono text-[var(--yes-color)]">
+                      {(subAccount?.uncreditedSol ?? 0).toFixed(3)} SOL
+                    </strong>
+                  </span>
                 </div>
                 <Button
-                  variant="primary"
-                  size="md"
-                  disabled={colBusy || !depositTxSigInput.trim()}
+                  variant="volt"
+                  size="sm"
+                  loading={colBusy}
                   onClick={async () => {
                     setColBusy(true);
                     try {
-                      await depositDevnetWithTxSig(depositTxSigInput);
+                      await refreshSubAccount();
+                      await syncSubAccountDeposit();
                     } finally {
                       setColBusy(false);
                     }
                   }}
                 >
-                  Credit
+                  Sync On-Chain Balance
                 </Button>
               </div>
             </div>
@@ -707,21 +733,24 @@ export function Navbar() {
         )}
       </Modal>
 
-      {/* Modal 3: Sign-In Modal (Gmail, Email, or Solana Wallet) */}
+      {/* Modal 3: Sign-In Modal (Privy Google/Email, WalletConnect, or Solana Wallet) */}
       <Modal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         title="Sign in to Voltz"
-        subtitle="Sign in with Google or Email for an Ed25519 embedded Solana wallet, or connect Phantom / Solflare on Devnet."
+        subtitle="Sign in with Google via Privy, scan WalletConnect QR, or connect Phantom / Solflare on Solana Devnet."
         icon={<Wallet className="h-4 w-4" strokeWidth={1.6} />}
       >
         <div className="space-y-3">
-          {!gmailQuickOpen ? (
+          {privyTriggerLogin ? (
             <Button
-              variant="primary"
+              variant="volt"
               size="lg"
               fullWidth
-              onClick={() => setGmailQuickOpen(true)}
+              onClick={() => {
+                setAuthModalOpen(false);
+                privyTriggerLogin();
+              }}
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -729,21 +758,18 @@ export function Navbar() {
                   d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
                 />
               </svg>
-              Continue with Google (Gmail)
+              Continue with Google / WalletConnect (Privy)
             </Button>
           ) : (
-            <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-2.5">
-              <div className="text-xs font-medium text-[var(--text-primary)]">
-                Select Gmail account:
+            <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 text-xs text-[var(--text-secondary)] space-y-1">
+              <div className="font-medium text-[var(--text-primary)]">
+                Google OAuth &amp; WalletConnect QR via Privy
               </div>
-              <Button
-                variant="primary"
-                size="md"
-                fullWidth
-                onClick={() => void loginWithWeb2Email("trader@gmail.com", "google")}
-              >
-                Continue as trader@gmail.com
-              </Button>
+              <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                Set <code className="font-mono text-[var(--text-primary)]">NEXT_PUBLIC_PRIVY_APP_ID</code>{" "}
+                in your deployment environment variables and add this origin in Privy Allowed Origins
+                to enable live Google OAuth + WalletConnect QR.
+              </p>
             </div>
           )}
 
@@ -751,20 +777,19 @@ export function Navbar() {
             <div className="flex items-end gap-2">
               <div className="flex-1">
                 <Input
-                  label="Or sign in with any Gmail / Email address"
+                  label="Sign in with your Email (Local Ed25519 Key)"
                   type="email"
                   prefix={<Mail className="h-3.5 w-3.5" strokeWidth={1.6} />}
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="you@gmail.com"
+                  placeholder="Enter your email address"
                 />
               </div>
               <Button
                 variant="secondary"
                 size="md"
-                onClick={() =>
-                  void loginWithWeb2Email(emailInput || "alex@gmail.com", "email")
-                }
+                disabled={!emailInput.trim().includes("@")}
+                onClick={() => void loginWithWeb2Email(emailInput.trim(), "email")}
               >
                 Continue
               </Button>
@@ -785,7 +810,7 @@ export function Navbar() {
             }}
           >
             <Wallet className="h-4 w-4" strokeWidth={1.6} />
-            Connect Phantom / Solflare
+            Connect Phantom / Solflare / Backpack
           </Button>
         </div>
 

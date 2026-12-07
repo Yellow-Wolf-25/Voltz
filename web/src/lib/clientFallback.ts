@@ -182,7 +182,7 @@ export function createInitialFallbackState(wallet: string): FullPlatformState {
     },
     lpVault: {
       mode: "DEVNET_LIVE",
-      tvlUsd: 250000,
+      tvlUsd: 0,
       estimatedAprPct: 0,
       cumulativeLpFeesUsd: 0,
       cumulativeMakerRebatesUsd: 0,
@@ -195,11 +195,7 @@ export function createInitialFallbackState(wallet: string): FullPlatformState {
     perpMarkets,
     recentFills: [],
     roundHistory: [],
-    leaderboard: [
-      { rank: 1, wallet: "8PuxKTKCugqADTCEnPEMJzTP5Qmfs4CRGY61SUWXTEBr", predictPoints: 18420, totalVolumeUsd: 142500, makerVolumeUsd: 84200, winStreak: 7 },
-      { rank: 2, wallet: "CpVtSGjYkY6nmBtnjjUM1EFLT8i2754xV5d8VBzJRfT7", predictPoints: 12950, totalVolumeUsd: 94800, makerVolumeUsd: 41200, winStreak: 5 },
-      { rank: 3, wallet: "3WiDP5BK66fWvcxskPtvMrwMCHqWdcYDmMge6cwBLVVd", predictPoints: 9640, totalVolumeUsd: 68400, makerVolumeUsd: 29500, winStreak: 4 },
-    ],
+    leaderboard: [],
     user: {
       account: {
         wallet,

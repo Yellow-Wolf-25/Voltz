@@ -56,21 +56,30 @@ export function CardHeader({
   className = "",
 }: CardHeaderProps) {
   return (
-    <div className={["flex items-start justify-between gap-4", className].filter(Boolean).join(" ")}>
+    <div
+      className={[
+        "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
       <div className="min-w-0 space-y-1">
         {kicker && (
-          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)] break-words">
             {kicker}
           </div>
         )}
-        <h3 className="text-base sm:text-[18px] font-medium tracking-[-0.02em] text-[var(--text-primary)] leading-snug">
+        <h3 className="text-base sm:text-[18px] font-medium tracking-[-0.02em] text-[var(--text-primary)] leading-snug break-words">
           {title}
         </h3>
         {subtitle && (
-          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{subtitle}</p>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed break-words">
+            {subtitle}
+          </p>
         )}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 max-w-full">{action}</div>}
     </div>
   );
 }

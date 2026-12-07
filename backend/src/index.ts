@@ -137,6 +137,46 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
     }
   });
 
+  // Real Devnet Mode: Deterministic seed-derived deposit sub-account per user
+  app.get("/api/collateral/subaccount", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const info = await engine.getDepositSubAccountInfo(req.auth!.wallet);
+      res.json({ ok: true, ...info });
+    } catch (e) {
+      handleRouteError(res, e);
+    }
+  });
+
+  // Real Devnet Mode: Sync real on-chain SOL balance delta from user's personal seed-derived sub-account
+  app.post("/api/collateral/sync", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { emailOrSocial } = req.body || {};
+      const result = await engine.syncSubAccountDeposit({
+        wallet: req.auth!.wallet,
+        emailOrSocial: sanitizeOptionalEmail(emailOrSocial),
+      });
+      onMutate?.();
+      res.json({ ok: true, ...result });
+    } catch (e) {
+      handleRouteError(res, e);
+    }
+  });
+
+  // Unlock `DEMO` Mode via 2.5 Devnet SOL detected on user's seed-derived sub-account
+  app.post("/api/mode/unlock-demo/sync", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { emailOrSocial } = req.body || {};
+      const result = await engine.syncSubAccountDemoUnlock({
+        wallet: req.auth!.wallet,
+        emailOrSocial: sanitizeOptionalEmail(emailOrSocial),
+      });
+      onMutate?.();
+      res.json({ ok: true, ...result });
+    } catch (e) {
+      handleRouteError(res, e);
+    }
+  });
+
   // Real Devnet Mode: Verify on-chain SOL deposit and credit USD collateral
   app.post("/api/collateral/deposit", requireAuth, async (req: Request, res: Response) => {
     try {

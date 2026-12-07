@@ -493,8 +493,8 @@ interface ModeVaultPool {
 
 function createInitialModeVaultPool(now = Date.now()): ModeVaultPool {
   return {
-    totalAssetsUsd: 250_000,
-    totalShares: 250_000,
+    totalAssetsUsd: 0,
+    totalShares: 0,
     sharesByWallet: new Map(),
     principalByWallet: new Map(),
     userEntryFeePerShare: new Map(),
@@ -513,18 +513,18 @@ function createInitialModeVaultPool(now = Date.now()): ModeVaultPool {
     cumulativeLpFeesUsd: 0,
     cumulativeMakerRebatesUsd: 0,
     cumulativeLvrSavedUsd: 0,
-    totalExternalInflowUsd: 250_000,
+    totalExternalInflowUsd: 0,
     history: [
       {
         ts: now - 3600_000,
-        tvlUsd: 250_000,
+        tvlUsd: 0,
         cumulativeVolumeUsd: 0,
         cumulativeNetEarningsUsd: 0,
         sharePriceUsd: 1,
       },
       {
         ts: now,
-        tvlUsd: 250_000,
+        tvlUsd: 0,
         cumulativeVolumeUsd: 0,
         cumulativeNetEarningsUsd: 0,
         sharePriceUsd: 1,
@@ -596,6 +596,7 @@ export class VoltEngine {
   private demoVault: ModeVaultPool = createInitialModeVaultPool();
 
   private liveVault: ModeVaultPool = createInitialModeVaultPool();
+  private subAccountCreditedLamports = new Map<string, number>();
 
   private lpBenchmarkSeries: LpBenchmarkPoint[] = [];
   private startedAtMs = Date.now();
@@ -1096,6 +1097,132 @@ export class VoltEngine {
       solDeposited: round6(solDeposited),
       explorerUrl: check.explorerUrl,
     };
+  }
+
+  /**
+   * Returns the user's unique deterministic seed-derived Solana Devnet deposit sub-account
+   * along with its live on-chain Devnet balance and uncredited delta.
+   */
+  public async getDepositSubAccountInfo(wallet: string): Promise<{
+    wallet: string;
+    subAccountAddress: string;
+    seedLabel: string;
+    onChainSol: number;
+    creditedSol: number;
+    uncreditedSol: number;
+    demoUnlockFeeSol: number;
+    demoUnlocked: boolean;
+    explorerUrl: string;
+  }> {
+    const acc = this.getOrCreateAuthenticatedWallet(wallet);
+    const derived = this.solana.deriveUserDepositSubAccount(acc.wallet);
+    const bal = await this.solana.getSubAccountBalanceLamports(acc.wallet);
+    const creditedLamports = this.subAccountCreditedLamports.get(acc.wallet) ?? 0;
+    const uncreditedLamports = Math.max(0, bal.lamports - creditedLamports);
+    return {
+      wallet: acc.wallet,
+      subAccountAddress: derived.address,
+      seedLabel: derived.seedLabel,
+      onChainSol: round6(bal.sol),
+      creditedSol: round6(creditedLamports / LAMPORTS_PER_SOL),
+      uncreditedSol: round6(uncreditedLamports / LAMPORTS_PER_SOL),
+      demoUnlockFeeSol: 2.5,
+      demoUnlocked: acc.demoUnlocked,
+      explorerUrl: `https://solscan.io/account/${derived.address}?cluster=${this.solana.cluster}`,
+    };
+  }
+
+  /**
+   * Credits `DEVNET_LIVE` balance strictly by reading the real on-chain SOL balance delta
+   * on the user's personal seed-derived Solana Devnet deposit sub-account.
+   * No spoofable transaction-signature proof is accepted.
+   */
+  public async syncSubAccountDeposit(params: {
+    wallet: string;
+    emailOrSocial?: string;
+  }): Promise<{
+    account: WalletAccount;
+    subAccountAddress: string;
+    solDeposited: number;
+    creditedUsd: number;
+    totalSubAccountSol: number;
+    explorerUrl: string;
+  }> {
+    this.assertNotPaused();
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet, params.emailOrSocial);
+    const solTick = this.assertOracleHealthy("SOL");
+    const bal = await this.solana.getSubAccountBalanceLamports(acc.wallet);
+    const creditedLamports = this.subAccountCreditedLamports.get(acc.wallet) ?? 0;
+    const deltaLamports = bal.lamports - creditedLamports;
+
+    if (deltaLamports < 10_000_000) {
+      throw new HttpStatusError(
+        400,
+        `No new Devnet SOL detected in your sub-account (${bal.address.slice(0, 6)}..${bal.address.slice(-4)}). Send at least 0.01 SOL on Devnet first.`
+      );
+    }
+
+    this.subAccountCreditedLamports.set(acc.wallet, bal.lamports);
+    const solDeposited = deltaLamports / LAMPORTS_PER_SOL;
+    const creditedUsd = round6(solDeposited * solTick.price);
+
+    acc.activeMode = "DEVNET_LIVE";
+    acc.liveBalanceUsd = round6(acc.liveBalanceUsd + creditedUsd);
+    acc.totalRealDepositedUsd = round6(acc.totalRealDepositedUsd + creditedUsd);
+    this.liveVault.totalExternalInflowUsd = round6(
+      this.liveVault.totalExternalInflowUsd + creditedUsd
+    );
+    this.syncAccountActiveBalance(acc);
+    this.markDirty();
+
+    return {
+      account: acc,
+      subAccountAddress: bal.address,
+      solDeposited: round6(solDeposited),
+      creditedUsd,
+      totalSubAccountSol: round6(bal.sol),
+      explorerUrl: `https://solscan.io/account/${bal.address}?cluster=${this.solana.cluster}`,
+    };
+  }
+
+  /**
+   * Unlocks `DEMO` mode by verifying >= 2.5 uncredited Devnet SOL in the user's seed-derived sub-account.
+   */
+  public async syncSubAccountDemoUnlock(params: {
+    wallet: string;
+    emailOrSocial?: string;
+  }): Promise<{ account: WalletAccount; subAccountAddress: string; explorerUrl: string }> {
+    this.assertNotPaused();
+    const acc = this.getOrCreateAuthenticatedWallet(params.wallet, params.emailOrSocial);
+    const bal = await this.solana.getSubAccountBalanceLamports(acc.wallet);
+    const explorerUrl = `https://solscan.io/account/${bal.address}?cluster=${this.solana.cluster}`;
+
+    if (acc.demoUnlocked) {
+      acc.activeMode = "DEMO";
+      this.syncAccountActiveBalance(acc);
+      return { account: acc, subAccountAddress: bal.address, explorerUrl };
+    }
+
+    const creditedLamports = this.subAccountCreditedLamports.get(acc.wallet) ?? 0;
+    const availableLamports = bal.lamports - creditedLamports;
+    const requiredLamports = Math.round(2.5 * LAMPORTS_PER_SOL);
+    if (availableLamports < requiredLamports) {
+      throw new HttpStatusError(
+        400,
+        `Need 2.500 uncredited Devnet SOL in your sub-account (${(availableLamports / LAMPORTS_PER_SOL).toFixed(3)} SOL available).`
+      );
+    }
+
+    this.subAccountCreditedLamports.set(acc.wallet, creditedLamports + requiredLamports);
+    acc.demoUnlocked = true;
+    acc.demoUnlockTxSig = `subaccount:${bal.address.slice(0, 12)}`;
+    acc.activeMode = "DEMO";
+    acc.demoBalanceUsd = round6(acc.demoBalanceUsd + 2500);
+    this.demoVault.totalExternalInflowUsd = round6(this.demoVault.totalExternalInflowUsd + 2500);
+    this.syncAccountActiveBalance(acc);
+    this.markDirty();
+
+    return { account: acc, subAccountAddress: bal.address, explorerUrl };
   }
 
   /**
@@ -1605,7 +1732,8 @@ export class VoltEngine {
         const rawYield = round6(
           pos.marginUsd * (this.collateralYieldApyBps / 10000) * (heldSec / (365.25 * 86400))
         );
-        const maxVaultPayout = Math.max(0, vault.totalAssetsUsd - 1000 + pos.marginUsd);
+        const reserveFloor = vault.totalAssetsUsd > 1000 ? 1000 : 0;
+        const maxVaultPayout = Math.max(0, vault.totalAssetsUsd - reserveFloor + pos.marginUsd);
         const payoutUsd = round6(Math.min(maxVaultPayout, netSettlement + rawYield));
 
         pos.settled = true;
@@ -1838,7 +1966,8 @@ export class VoltEngine {
 
     const mode: AccountMode = params.modeOverride ?? acc.activeMode;
     const vault = this.getVault(mode);
-    const maxOrderNotional = mode === "DEVNET_LIVE" ? Math.min(25_000, vault.totalAssetsUsd * 0.05) : 25_000;
+    const riskPoolFloor = Math.max(vault.totalAssetsUsd, 250_000);
+    const maxOrderNotional = mode === "DEVNET_LIVE" ? Math.min(25_000, riskPoolFloor * 0.05) : 25_000;
     const targetNotionalUsd = round6(marginUsd * leverage);
     if (targetNotionalUsd > maxOrderNotional) {
       throw new HttpStatusError(
@@ -2231,17 +2360,21 @@ export class VoltEngine {
     const netProfitFromVaultUsd = round6(payoutUsd - pos.marginUsd);
 
     // 3% per-round LP vault exposure guard
+    const earlyRiskFloor = Math.max(vault.totalAssetsUsd, 250_000);
     if (netProfitFromVaultUsd > 0) {
       if (
         round.netVaultPnlThisRoundUsd - netProfitFromVaultUsd <
-        -vault.totalAssetsUsd * 0.03
+        -earlyRiskFloor * 0.03
       ) {
         throw new HttpStatusError(
           400,
           "Per-round early-exit vault risk cap (3% TVL) reached — hold position to oracle settlement"
         );
       }
-      if (vault.totalAssetsUsd - netProfitFromVaultUsd < 1000) {
+      if (vault.totalAssetsUsd > 1000 && vault.totalAssetsUsd - netProfitFromVaultUsd < 1000) {
+        throw new HttpStatusError(503, "Insufficient free LP vault liquidity for early exit");
+      }
+      if (vault.totalAssetsUsd <= 1000 && netProfitFromVaultUsd > vault.totalAssetsUsd) {
         throw new HttpStatusError(503, "Insufficient free LP vault liquidity for early exit");
       }
     }
@@ -2352,7 +2485,8 @@ export class VoltEngine {
     const walletOpenNotional = this.perpPositions
       .filter((p) => !p.closed && p.wallet === acc.wallet && p.mode === mode)
       .reduce((s, p) => s + p.notionalUsd, 0);
-    const maxWalletNotional = vault.totalAssetsUsd * 0.05;
+    const perpRiskFloor = Math.max(vault.totalAssetsUsd, 250_000);
+    const maxWalletNotional = perpRiskFloor * 0.05;
     if (walletOpenNotional + notionalUsd > maxWalletNotional) {
       throw new HttpStatusError(
         400,
@@ -2365,7 +2499,7 @@ export class VoltEngine {
     const nextShortOi =
       pm.openInterestShortUsd + (params.side === "SHORT" ? notionalUsd : 0);
     const nextTotalOi = nextLongOi + nextShortOi;
-    if (nextTotalOi > Math.min(5_000_000, vault.totalAssetsUsd * 5)) {
+    if (nextTotalOi > Math.min(5_000_000, perpRiskFloor * 5)) {
       throw new HttpStatusError(400, "Market open interest cap reached");
     }
     if (nextTotalOi > 25_000) {
@@ -2508,7 +2642,8 @@ export class VoltEngine {
     const rawPnl = (diff / pp.entryPrice) * pp.notionalUsd;
     const closeFee = round6(pp.notionalUsd * (pm.takerFeeBps / 10000));
     const netPnl = round6(rawPnl - pp.fundingAccruedUsd - closeFee);
-    const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - 1000 + pp.marginUsd);
+    const perpReserveFloor = vault.totalAssetsUsd > 1000 ? 1000 : 0;
+    const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - perpReserveFloor + pp.marginUsd);
     const payoutUsd = round6(Math.min(maxSolvencyPayout, Math.max(0, pp.marginUsd + netPnl)));
 
     pp.closed = true;
@@ -2621,7 +2756,8 @@ export class VoltEngine {
     const shares = Math.floor((collateralUsd / entryPrice) * 1_000_000) / 1_000_000;
     const maxPayoutUsd = round6(shares);
     const maxVaultLiability = round6(Math.max(0, maxPayoutUsd - collateralUsd));
-    if (maxVaultLiability > vault.totalAssetsUsd * 0.05) {
+    const liabilityRiskFloor = Math.max(vault.totalAssetsUsd, 250_000);
+    if (maxVaultLiability > liabilityRiskFloor * 0.05) {
       throw new HttpStatusError(
         400,
         `Catalyst payout liability ($${maxVaultLiability.toFixed(2)}) exceeds 5% LP vault risk cap`
@@ -2714,7 +2850,8 @@ export class VoltEngine {
     } else {
       const won = pos.side === params.outcome;
       if (won) {
-        const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - 1000 + pos.collateralUsd);
+        const catReserveFloor = vault.totalAssetsUsd > 1000 ? 1000 : 0;
+        const maxSolvencyPayout = Math.max(0, vault.totalAssetsUsd - catReserveFloor + pos.collateralUsd);
         payoutUsd = round6(Math.min(maxSolvencyPayout, pos.maxPayoutUsd));
         pos.status = "WON";
       } else {
@@ -2813,7 +2950,8 @@ export class VoltEngine {
     const potentialPayoutUsd = round6(stakeUsd * multiplier);
 
     const maxVaultLiability = round6(Math.max(0, potentialPayoutUsd - stakeUsd));
-    if (maxVaultLiability > vault.totalAssetsUsd * 0.05) {
+    const liabilityRiskFloor = Math.max(vault.totalAssetsUsd, 250_000);
+    if (maxVaultLiability > liabilityRiskFloor * 0.05) {
       throw new HttpStatusError(
         400,
         `Combo payout liability ($${maxVaultLiability.toFixed(2)}) exceeds 5% LP vault risk cap`

@@ -334,6 +334,45 @@ export function NewMarketsSection() {
                     </Badge>
                   </div>
 
+                  {/* Historical Catalyst Reactions (Earnings / Protocol Events) */}
+                  {market.catalystMeta?.historicalReactions && (
+                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/70 p-2.5 space-y-1.5 text-[11px] tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[var(--text-secondary)]">
+                        <span>
+                          Hist. Avg Move:{" "}
+                          <strong className="font-mono text-[var(--text-primary)]">
+                            ±{market.catalystMeta.historicalReactions.avgAbsMovePct.toFixed(1)}%
+                          </strong>
+                        </span>
+                        <span>
+                          Moved Up:{" "}
+                          <strong className="font-mono text-[var(--yes-color)]">
+                            {market.catalystMeta.historicalReactions.movedUpCount}/
+                            {market.catalystMeta.historicalReactions.sampleSize}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="flex items-end gap-1 h-5">
+                        {market.catalystMeta.historicalReactions.recentMovesPct.map((mv, i) => {
+                          const h = Math.max(20, Math.min(100, Math.abs(mv) * 4.5));
+                          return (
+                            <div
+                              key={i}
+                              title={`Past catalyst #${i + 1}: ${mv >= 0 ? "+" : ""}${mv}%`}
+                              className="flex-1 rounded-xs"
+                              style={{
+                                height: `${h}%`,
+                                background:
+                                  mv >= 0 ? "var(--yes-color)" : "var(--no-color)",
+                                opacity: 0.85,
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Probability Bar */}
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-between font-mono text-xs font-medium tabular-nums">
@@ -397,7 +436,38 @@ export function NewMarketsSection() {
                   </div>
 
                   {rulesOpen && (
-                    <div className="space-y-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    <div className="space-y-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {/* 5-Stage Settlement Stepper */}
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                          5-Stage Settlement &amp; SHA-256 Proof Pipeline
+                        </div>
+                        <div className="grid grid-cols-5 gap-1 text-center font-mono text-[9px]">
+                          {["1.Open", "2.Lock", "3.Prop", "4.24h", "5.Paid"].map((step, idx) => {
+                            const activeIdx =
+                              market.status === "OPEN"
+                                ? 0
+                                : market.status === "DISPUTE_WINDOW"
+                                ? 3
+                                : 4;
+                            const done = idx <= activeIdx;
+                            return (
+                              <div
+                                key={step}
+                                className={[
+                                  "rounded px-1 py-1 border",
+                                  done
+                                    ? "border-[var(--volt-text-accent)]/50 bg-[var(--volt-bg-subtle)] text-[var(--volt-text-accent)]"
+                                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)]",
+                                ].join(" ")}
+                              >
+                                {step}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                       <div>
                         <span className="font-medium text-[var(--text-primary)]">
                           Resolution Source:{" "}

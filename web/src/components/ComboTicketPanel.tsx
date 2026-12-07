@@ -417,15 +417,15 @@ export function ComboTicketPanel() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left 7 Cols: Uncorrelated Leg Picker */}
           <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Tabs<"ROUNDS" | "EVENTS">
                 size="sm"
                 ariaLabel="Combo leg market source"
                 value={poolTab}
                 onChange={setPoolTab}
                 items={[
-                  { value: "ROUNDS", label: "Live BTC / ETH / SOL Rounds" },
-                  { value: "EVENTS", label: "IPO, Hackathon & Catalysts" },
+                  { value: "ROUNDS", label: "Live Crypto Rounds" },
+                  { value: "EVENTS", label: "IPO & Catalysts" },
                 ]}
               />
               <span className="text-[11px] text-[var(--text-muted)]">
