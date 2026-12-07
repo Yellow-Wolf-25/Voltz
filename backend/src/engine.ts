@@ -597,6 +597,8 @@ export class VoltEngine {
 
   private liveVault: ModeVaultPool = createInitialModeVaultPool();
   private subAccountCreditedLamports = new Map<string, number>();
+  private subAccountCreditedSplRaw = new Map<string, bigint>();
+  private externalLockedUsdProviders: Array<(mode: AccountMode) => number> = [];
 
   private lpBenchmarkSeries: LpBenchmarkPoint[] = [];
   private startedAtMs = Date.now();
@@ -722,6 +724,15 @@ export class VoltEngine {
     this.syncAccountActiveBalance(acc);
   }
 
+  public registerExternalLockedUsdProvider(fn: (mode: AccountMode) => number): void {
+    this.externalLockedUsdProviders.push(fn);
+  }
+
+  public adjustExternalInflow(mode: AccountMode, deltaUsd: number): void {
+    const vault = this.getVault(mode);
+    vault.totalExternalInflowUsd = round6(vault.totalExternalInflowUsd + deltaUsd);
+  }
+
   /**
    * Checks strict conservation of value in both `DEMO` and `DEVNET_LIVE` pools:
    * `sum(balances) + sum(openPredMargins) + sum(openPerpMargins) + sum(lockedLimitMargins) + vault.totalAssetsUsd === vault.totalExternalInflowUsd`
@@ -758,6 +769,11 @@ export class VoltEngine {
       if (cb.status === "OPEN" && cb.mode === mode) openComboMargins += cb.stakeUsd;
     }
 
+    const externalLockedUsd = this.externalLockedUsdProviders.reduce(
+      (s, fn) => s + fn(mode),
+      0
+    );
+
     const totalActualUsd = round6(
       walletBalances +
         openPredMargins +
@@ -765,6 +781,7 @@ export class VoltEngine {
         lockedLimitMargins +
         openCatalystMargins +
         openComboMargins +
+        externalLockedUsd +
         vault.totalAssetsUsd
     );
     const expectedUsd = round6(vault.totalExternalInflowUsd);
@@ -1101,7 +1118,7 @@ export class VoltEngine {
 
   /**
    * Returns the user's unique deterministic seed-derived Solana Devnet deposit sub-account
-   * along with its live on-chain Devnet balance and uncredited delta.
+   * along with live on-chain SOL & SPL token (USDC, vUSDC, NVDAx, TSLAx, AAPLx) balances.
    */
   public async getDepositSubAccountInfo(wallet: string): Promise<{
     wallet: string;
@@ -1110,22 +1127,76 @@ export class VoltEngine {
     onChainSol: number;
     creditedSol: number;
     uncreditedSol: number;
+    splTokens: Array<{
+      symbol: string;
+      name: string;
+      mint: string;
+      ata: string;
+      decimals: number;
+      priceUsd: number;
+      onChainUi: number;
+      creditedUi: number;
+      uncreditedUi: number;
+      uncreditedUsd: number;
+      isOfficialUsdc: boolean;
+      mintableOnDevnet: boolean;
+      targetVaultId?: string;
+    }>;
+    totalUncreditedUsd: number;
     demoUnlockFeeSol: number;
     demoUnlocked: boolean;
     explorerUrl: string;
   }> {
     const acc = this.getOrCreateAuthenticatedWallet(wallet);
     const derived = this.solana.deriveUserDepositSubAccount(acc.wallet);
-    const bal = await this.solana.getSubAccountBalanceLamports(acc.wallet);
+    const [bal, splBalances] = await Promise.all([
+      this.solana.getSubAccountBalanceLamports(acc.wallet),
+      this.solana.getSubAccountSplBalances(acc.wallet),
+    ]);
     const creditedLamports = this.subAccountCreditedLamports.get(acc.wallet) ?? 0;
     const uncreditedLamports = Math.max(0, bal.lamports - creditedLamports);
+    const solSpot = this.oracles.SOL?.price || 75;
+    const uncreditedSol = round6(uncreditedLamports / LAMPORTS_PER_SOL);
+
+    let splUncreditedUsdTotal = 0;
+    const splTokens = splBalances.map((sp) => {
+      const key = `${acc.wallet}:${sp.mint}`;
+      const onChainRaw = BigInt(sp.rawAmount || "0");
+      const creditedRaw = this.subAccountCreditedSplRaw.get(key) ?? 0n;
+      const uncreditedRaw = onChainRaw > creditedRaw ? onChainRaw - creditedRaw : 0n;
+      const denom = 10 ** sp.decimals;
+      const creditedUi = round6(Number(creditedRaw) / denom);
+      const uncreditedUi = round6(Number(uncreditedRaw) / denom);
+      const uncreditedUsd = round6(uncreditedUi * sp.priceUsd);
+      splUncreditedUsdTotal = round6(splUncreditedUsdTotal + uncreditedUsd);
+      return {
+        symbol: sp.symbol,
+        name: sp.name,
+        mint: sp.mint,
+        ata: sp.ata,
+        decimals: sp.decimals,
+        priceUsd: sp.priceUsd,
+        onChainUi: round6(sp.uiAmount),
+        creditedUi,
+        uncreditedUi,
+        uncreditedUsd,
+        isOfficialUsdc: sp.isOfficialUsdc,
+        mintableOnDevnet: sp.mintableOnDevnet,
+        targetVaultId: sp.targetVaultId,
+      };
+    });
+
+    const totalUncreditedUsd = round6(uncreditedSol * solSpot + splUncreditedUsdTotal);
+
     return {
       wallet: acc.wallet,
       subAccountAddress: derived.address,
       seedLabel: derived.seedLabel,
       onChainSol: round6(bal.sol),
       creditedSol: round6(creditedLamports / LAMPORTS_PER_SOL),
-      uncreditedSol: round6(uncreditedLamports / LAMPORTS_PER_SOL),
+      uncreditedSol,
+      splTokens,
+      totalUncreditedUsd,
       demoUnlockFeeSol: 2.5,
       demoUnlocked: acc.demoUnlocked,
       explorerUrl: `https://solscan.io/account/${derived.address}?cluster=${this.solana.cluster}`,
@@ -1133,9 +1204,9 @@ export class VoltEngine {
   }
 
   /**
-   * Credits `DEVNET_LIVE` balance strictly by reading the real on-chain SOL balance delta
-   * on the user's personal seed-derived Solana Devnet deposit sub-account.
-   * No spoofable transaction-signature proof is accepted.
+   * Credits `DEVNET_LIVE` balance strictly by reading real on-chain SOL + SPL token
+   * (`USDC`, `vUSDC`, `NVDAx`, `TSLAx`, `AAPLx`) balance deltas on the user's personal
+   * seed-derived Solana Devnet deposit sub-account.
    */
   public async syncSubAccountDeposit(params: {
     wallet: string;
@@ -1144,6 +1215,7 @@ export class VoltEngine {
     account: WalletAccount;
     subAccountAddress: string;
     solDeposited: number;
+    splCredited: Array<{ symbol: string; uiAmount: number; usdValue: number; mint: string }>;
     creditedUsd: number;
     totalSubAccountSol: number;
     explorerUrl: string;
@@ -1151,26 +1223,64 @@ export class VoltEngine {
     this.assertNotPaused();
     const acc = this.getOrCreateAuthenticatedWallet(params.wallet, params.emailOrSocial);
     const solTick = this.assertOracleHealthy("SOL");
-    const bal = await this.solana.getSubAccountBalanceLamports(acc.wallet);
+    const [bal, splBalances] = await Promise.all([
+      this.solana.getSubAccountBalanceLamports(acc.wallet),
+      this.solana.getSubAccountSplBalances(acc.wallet),
+    ]);
+
     const creditedLamports = this.subAccountCreditedLamports.get(acc.wallet) ?? 0;
     const deltaLamports = bal.lamports - creditedLamports;
+    let solDeposited = 0;
+    let solCreditedUsd = 0;
+    if (deltaLamports >= 10_000_000) {
+      solDeposited = deltaLamports / LAMPORTS_PER_SOL;
+      solCreditedUsd = round6(solDeposited * solTick.price);
+    }
 
-    if (deltaLamports < 10_000_000) {
+    const splCredited: Array<{ symbol: string; uiAmount: number; usdValue: number; mint: string }> = [];
+    const pendingSplUpdates: Array<{ key: string; newRaw: bigint }> = [];
+    let splCreditedUsd = 0;
+
+    for (const sp of splBalances) {
+      const key = `${acc.wallet}:${sp.mint}`;
+      const onChainRaw = BigInt(sp.rawAmount || "0");
+      const creditedRaw = this.subAccountCreditedSplRaw.get(key) ?? 0n;
+      if (onChainRaw <= creditedRaw) continue;
+      const deltaRaw = onChainRaw - creditedRaw;
+      const uiDelta = round6(Number(deltaRaw) / 10 ** sp.decimals);
+      const usdDelta = round6(uiDelta * sp.priceUsd);
+      if (usdDelta >= 0.1) {
+        splCreditedUsd = round6(splCreditedUsd + usdDelta);
+        splCredited.push({
+          symbol: sp.symbol,
+          uiAmount: uiDelta,
+          usdValue: usdDelta,
+          mint: sp.mint,
+        });
+        pendingSplUpdates.push({ key, newRaw: onChainRaw });
+      }
+    }
+
+    const totalCreditedUsd = round6(solCreditedUsd + splCreditedUsd);
+    if (totalCreditedUsd < 0.1) {
       throw new HttpStatusError(
         400,
-        `No new Devnet SOL detected in your sub-account (${bal.address.slice(0, 6)}..${bal.address.slice(-4)}). Send at least 0.01 SOL on Devnet first.`
+        `No new Devnet SOL, USDC, or SPL tokens detected in your sub-account (${bal.address.slice(0, 6)}..${bal.address.slice(-4)}). Send at least 0.01 SOL or $0.10 USDC/SPL first.`
       );
     }
 
-    this.subAccountCreditedLamports.set(acc.wallet, bal.lamports);
-    const solDeposited = deltaLamports / LAMPORTS_PER_SOL;
-    const creditedUsd = round6(solDeposited * solTick.price);
+    if (deltaLamports >= 10_000_000) {
+      this.subAccountCreditedLamports.set(acc.wallet, bal.lamports);
+    }
+    for (const upd of pendingSplUpdates) {
+      this.subAccountCreditedSplRaw.set(upd.key, upd.newRaw);
+    }
 
     acc.activeMode = "DEVNET_LIVE";
-    acc.liveBalanceUsd = round6(acc.liveBalanceUsd + creditedUsd);
-    acc.totalRealDepositedUsd = round6(acc.totalRealDepositedUsd + creditedUsd);
+    acc.liveBalanceUsd = round6(acc.liveBalanceUsd + totalCreditedUsd);
+    acc.totalRealDepositedUsd = round6(acc.totalRealDepositedUsd + totalCreditedUsd);
     this.liveVault.totalExternalInflowUsd = round6(
-      this.liveVault.totalExternalInflowUsd + creditedUsd
+      this.liveVault.totalExternalInflowUsd + totalCreditedUsd
     );
     this.syncAccountActiveBalance(acc);
     this.markDirty();
@@ -1179,7 +1289,8 @@ export class VoltEngine {
       account: acc,
       subAccountAddress: bal.address,
       solDeposited: round6(solDeposited),
-      creditedUsd,
+      splCredited,
+      creditedUsd: totalCreditedUsd,
       totalSubAccountSol: round6(bal.sol),
       explorerUrl: `https://solscan.io/account/${bal.address}?cluster=${this.solana.cluster}`,
     };

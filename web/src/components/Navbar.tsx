@@ -35,6 +35,23 @@ const NAV_ITEMS = [
   { href: "/docs", label: "Docs" },
 ];
 
+const LANDING_NAV_ITEMS = [
+  { href: "#interactive-preview", label: "Platform" },
+  { href: "#stock-earn", label: "Earn on Stocks" },
+  { href: "#gradient-markets", label: "Live Markets" },
+  { href: "/docs", label: "Docs" },
+];
+
+type DepositAssetTab = "USDC" | "SOL" | "NVDAx" | "TSLAx" | "AAPLx";
+
+const OFFICIAL_DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+const DEFAULT_EQUITY_PRICES: Record<string, number> = {
+  USDC: 1,
+  NVDAx: 138.5,
+  TSLAx: 342.0,
+  AAPLx: 228.0,
+};
+
 export function Navbar() {
   const pathname = usePathname();
   const { setVisible: openSolanaWalletModal } = useWalletModal();
@@ -52,6 +69,8 @@ export function Navbar() {
     unlockDemoWithWallet,
     syncSubAccountDemoUnlock,
     depositDevnetWithWallet,
+    depositSplWithWallet,
+    mintDevnetTestSpl,
     syncSubAccountDeposit,
     withdrawDevnetUsd,
     demoModalOpen,
@@ -60,7 +79,6 @@ export function Navbar() {
     setCollateralModalOpen,
     authLabel,
     isAuthenticated,
-    loginWithWeb2Email,
     logoutWeb2,
     authModalOpen,
     setAuthModalOpen,
@@ -70,12 +88,15 @@ export function Navbar() {
     showToast,
   } = useVolt();
 
+  const isLanding = pathname === "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [demoBusy, setDemoBusy] = useState(false);
 
   const [colTab, setColTab] = useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
+  const [depositAsset, setDepositAsset] = useState<DepositAssetTab>("USDC");
   const [solDepositInput, setSolDepositInput] = useState("0.5");
+  const [splDepositInput, setSplDepositInput] = useState("50");
   const [usdWithdrawInput, setUsdWithdrawInput] = useState("25");
   const [colBusy, setColBusy] = useState(false);
 
@@ -131,39 +152,99 @@ export function Navbar() {
             />
           </Link>
 
-          {/* Center: 4 Clean Editorial Nav Links with Active Bottom Hairline */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden lg:flex h-full items-center gap-7"
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = pathname?.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={[
-                    "relative flex h-full items-center text-[13px] font-medium transition-colors duration-150",
-                    active
-                      ? "text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-                  ].join(" ")}
-                >
-                  {item.label}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--volt-text-accent)]"
-                    />
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
+          {/* Center: Landing Anchors on "/" OR Trading Terminal Nav Links on App Routes */}
+          {isLanding ? (
+            <nav
+              aria-label="Landing navigation"
+              className="hidden lg:flex h-full items-center gap-7"
+            >
+              {LANDING_NAV_ITEMS.map((item) =>
+                item.href.startsWith("#") ? (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    className="relative flex h-full items-center text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+                  >
+                    {item.label}
+                  </a>
+                ) : (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="relative flex h-full items-center text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+                  >
+                    {item.label}
+                  </Link>
+                )
+              )}
+            </nav>
+          ) : (
+            <nav
+              aria-label="Primary navigation"
+              className="hidden lg:flex h-full items-center gap-7"
+            >
+              {NAV_ITEMS.map((item) => {
+                const active = pathname?.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className={[
+                      "relative flex h-full items-center text-[13px] font-medium transition-colors duration-150",
+                      active
+                        ? "text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                    ].join(" ")}
+                  >
+                    {item.label}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--volt-text-accent)]"
+                      />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
 
-          {/* Right: Mode Pill, Balance/Deposit, Theme Toggle, Warm-Ivory Primary CTA, Mobile Drawer */}
+          {/* Right: Landing Launch App CTA on "/" OR Trading Terminal Controls on App Routes */}
           <div className="flex shrink-0 items-center gap-2">
+            {isLanding ? (
+              <>
+                <a
+                  href="https://jup.ag/swap/SOL-USDC"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                >
+                  Swap SOL → USDC
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
+                >
+                  {theme === "dark" ? (
+                    <Sun className="h-4 w-4" strokeWidth={1.6} />
+                  ) : (
+                    <Moon className="h-4 w-4" strokeWidth={1.6} />
+                  )}
+                </button>
+
+                <Link href="/markets">
+                  <Button variant="volt" size="md">
+                    Launch App <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  </Button>
+                </Link>
+              </>
+            ) : (
+              <>
             {/* Compact Mode Switcher Pill (Desktop & Tablet) */}
             <div
               role="group"
@@ -310,11 +391,13 @@ export function Navbar() {
                 <Menu className="h-4 w-4" strokeWidth={1.6} />
               )}
             </button>
+              </>
+            )}
           </div>
         </div>
 
         {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
+        {!isLanding && mobileMenuOpen && (
           <div
             id="mobile-nav-drawer"
             className="lg:hidden border-b border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-4 space-y-4 shadow-[0_24px_64px_rgba(0,0,0,0.55)]"
@@ -563,7 +646,7 @@ export function Navbar() {
               value: "DEPOSIT",
               label: (
                 <span className="inline-flex items-center gap-1.5">
-                  <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} /> Deposit SOL
+                  <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} /> Deposit USDC / SOL / SPL
                 </span>
               ),
             },
@@ -571,7 +654,7 @@ export function Navbar() {
               value: "WITHDRAW",
               label: (
                 <span className="inline-flex items-center gap-1.5">
-                  <ArrowUpFromLine className="h-3.5 w-3.5" strokeWidth={1.6} /> Withdraw SOL
+                  <ArrowUpFromLine className="h-3.5 w-3.5" strokeWidth={1.6} /> Withdraw
                 </span>
               ),
             },
@@ -580,54 +663,222 @@ export function Navbar() {
 
         {colTab === "DEPOSIT" ? (
           <div className="space-y-4 text-xs">
-            <Input
-              label="Amount (Devnet SOL)"
-              labelRight={`Wallet: ${walletSolBalance.toFixed(3)} SOL`}
-              type="number"
-              step="0.1"
-              min="0.01"
-              mono
-              value={solDepositInput}
-              onChange={(e) => setSolDepositInput(e.target.value)}
-            />
+            {/* Asset Selector: USDC, SOL, NVDAx, TSLAx, AAPLx */}
+            <div className="flex flex-wrap gap-1.5">
+              {(["USDC", "SOL", "NVDAx", "TSLAx", "AAPLx"] as const).map((asset) => {
+                const active = depositAsset === asset;
+                return (
+                  <button
+                    key={asset}
+                    type="button"
+                    onClick={() => {
+                      setDepositAsset(asset);
+                      setSplDepositInput(asset === "USDC" ? "50" : "1");
+                    }}
+                    className={[
+                      "rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors cursor-pointer",
+                      active
+                        ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
+                        : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                    ].join(" ")}
+                  >
+                    {asset}
+                  </button>
+                );
+              })}
+            </div>
 
-            <div className="grid grid-cols-4 gap-2">
-              {["0.1", "0.5", "1", "2"].map((v) => (
+            {depositAsset === "SOL" ? (
+              <>
+                <Input
+                  label="Amount (Devnet SOL)"
+                  labelRight={`Wallet: ${walletSolBalance.toFixed(3)} SOL`}
+                  type="number"
+                  step="0.1"
+                  min="0.01"
+                  mono
+                  value={solDepositInput}
+                  onChange={(e) => setSolDepositInput(e.target.value)}
+                />
+
+                <div className="grid grid-cols-4 gap-2">
+                  {["0.1", "0.5", "1", "2"].map((v) => (
+                    <Button
+                      key={v}
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setSolDepositInput(v)}
+                    >
+                      {v} SOL
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-[var(--text-muted)]">Estimated Margin Credit</span>
+                  <strong className="font-mono text-sm text-[var(--text-primary)]">
+                    ~${((Number(solDepositInput) || 0) * solSpot).toFixed(2)} USD
+                  </strong>
+                </div>
+
                 <Button
-                  key={v}
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setSolDepositInput(v)}
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={colBusy}
+                  onClick={async () => {
+                    setColBusy(true);
+                    try {
+                      await depositDevnetWithWallet(Number(solDepositInput));
+                    } finally {
+                      setColBusy(false);
+                    }
+                  }}
                 >
-                  {v} SOL
+                  <Zap className="h-4 w-4" strokeWidth={1.8} />
+                  {colBusy ? "Confirming on Solana Devnet..." : "Deposit Devnet SOL Collateral"}
                 </Button>
-              ))}
-            </div>
+              </>
+            ) : (
+              (() => {
+                const matchedSpl = subAccount?.splTokens?.find((t) => t.symbol === depositAsset);
+                const mintAddress =
+                  matchedSpl?.mint ||
+                  (depositAsset === "USDC" ? OFFICIAL_DEVNET_USDC_MINT : "");
+                const unitPrice = matchedSpl?.priceUsd ?? DEFAULT_EQUITY_PRICES[depositAsset] ?? 1;
+                const estUsd = (Number(splDepositInput) || 0) * unitPrice;
+                const presets =
+                  depositAsset === "USDC" ? ["10", "50", "100", "250"] : ["0.5", "1", "2", "5"];
 
-            <div className="flex items-center justify-between text-xs tabular-nums">
-              <span className="text-[var(--text-muted)]">Estimated Margin Credit</span>
-              <strong className="font-mono text-sm text-[var(--text-primary)]">
-                ~${((Number(solDepositInput) || 0) * solSpot).toFixed(2)} USD
-              </strong>
-            </div>
+                return (
+                  <>
+                    <Input
+                      label={`Amount (${depositAsset} SPL · Solana Devnet)`}
+                      labelRight={`Ref: $${unitPrice.toFixed(2)} / ${depositAsset}`}
+                      type="number"
+                      step={depositAsset === "USDC" ? "10" : "0.5"}
+                      min="0.1"
+                      mono
+                      value={splDepositInput}
+                      onChange={(e) => setSplDepositInput(e.target.value)}
+                    />
 
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={colBusy}
-              onClick={async () => {
-                setColBusy(true);
-                try {
-                  await depositDevnetWithWallet(Number(solDepositInput));
-                } finally {
-                  setColBusy(false);
-                }
-              }}
-            >
-              <Zap className="h-4 w-4" strokeWidth={1.8} />
-              {colBusy ? "Confirming on Solana Devnet..." : "Deposit Devnet SOL Collateral"}
-            </Button>
+                    <div className="grid grid-cols-4 gap-2">
+                      {presets.map((v) => (
+                        <Button
+                          key={v}
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setSplDepositInput(v)}
+                        >
+                          {v} {depositAsset}
+                        </Button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs tabular-nums">
+                      <span className="text-[var(--text-muted)]">Estimated USD Margin Credit</span>
+                      <strong className="font-mono text-sm text-[var(--yes-color)]">
+                        ~${estUsd.toFixed(2)} USD
+                      </strong>
+                    </div>
+
+                    {mintAddress && (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1.5 font-mono text-[10px]">
+                        <span className="truncate text-[var(--text-muted)]">
+                          Mint: <span className="text-[var(--text-secondary)]">{mintAddress}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => copyAddress(mintAddress)}
+                          className="shrink-0 font-sans font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Button
+                        variant="primary"
+                        size="md"
+                        fullWidth
+                        loading={colBusy}
+                        disabled={!mintAddress}
+                        onClick={async () => {
+                          setColBusy(true);
+                          try {
+                            await depositSplWithWallet({
+                              mint: mintAddress,
+                              decimals: matchedSpl?.decimals ?? 6,
+                              uiAmount: Number(splDepositInput),
+                              symbol: depositAsset,
+                            });
+                          } finally {
+                            setColBusy(false);
+                          }
+                        }}
+                      >
+                        <Zap className="h-3.5 w-3.5" strokeWidth={1.8} />
+                        Deposit {depositAsset}
+                      </Button>
+
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        fullWidth
+                        loading={colBusy}
+                        onClick={async () => {
+                          setColBusy(true);
+                          try {
+                            const testSym =
+                              depositAsset === "USDC" ? "vUSDC" : depositAsset;
+                            await mintDevnetTestSpl(
+                              testSym,
+                              depositAsset === "USDC" ? 100 : 1
+                            );
+                          } finally {
+                            setColBusy(false);
+                          }
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+                        Mint Devnet {depositAsset === "USDC" ? "100 vUSDC" : `1 ${depositAsset}`}
+                      </Button>
+                    </div>
+
+                    {/* 3rd-Party Swap & Devnet Faucet Strip */}
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/70 p-2.5 text-[11px]">
+                      <span className="text-[var(--text-muted)]">Need USDC?</span>
+                      <a
+                        href="https://jup.ag/swap/SOL-USDC"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:border-[var(--volt-border)]"
+                      >
+                        Jupiter Swap <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <a
+                        href="https://raydium.io/swap/?inputMint=sol&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:border-[var(--volt-border)]"
+                      >
+                        Raydium <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <a
+                        href="https://faucet.circle.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--volt-text-accent)] hover:border-[var(--volt-border)]"
+                      >
+                        Circle Devnet USDC <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </>
+                );
+              })()
+            )}
 
             <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -646,8 +897,8 @@ export function Navbar() {
                 )}
               </div>
               <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-                Uniquely derived from cryptographic seeds for your login. Send Devnet SOL here from
-                any wallet or faucet, then sync on-chain balance directly — zero signature-proof spoofing.
+                Send Devnet <strong>SOL, USDC, vUSDC, NVDAx, TSLAx, or AAPLx</strong> directly to
+                your seed-derived sub-account, then click Sync to credit USD margin automatically.
               </p>
               <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] p-2 font-mono text-[11px]">
                 <span className="truncate text-[var(--text-secondary)]">
@@ -659,17 +910,28 @@ export function Navbar() {
                 </Button>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 tabular-nums text-[11px]">
-                <div className="space-x-3 text-[var(--text-muted)]">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[var(--text-muted)]">
                   <span>
-                    On-Chain:{" "}
+                    SOL:{" "}
                     <strong className="font-mono text-[var(--text-primary)]">
-                      {(subAccount?.onChainSol ?? 0).toFixed(3)} SOL
+                      {(subAccount?.onChainSol ?? 0).toFixed(3)}
                     </strong>
                   </span>
+                  {(subAccount?.splTokens || [])
+                    .filter((t) => t.onChainUi > 0 || t.symbol === "USDC")
+                    .slice(0, 3)
+                    .map((t) => (
+                      <span key={t.symbol}>
+                        {t.symbol}:{" "}
+                        <strong className="font-mono text-[var(--text-primary)]">
+                          {t.onChainUi.toFixed(2)}
+                        </strong>
+                      </span>
+                    ))}
                   <span>
-                    Ready to Credit:{" "}
+                    Ready:{" "}
                     <strong className="font-mono text-[var(--yes-color)]">
-                      {(subAccount?.uncreditedSol ?? 0).toFixed(3)} SOL
+                      ${(subAccount?.totalUncreditedUsd ?? 0).toFixed(2)}
                     </strong>
                   </span>
                 </div>
@@ -687,7 +949,7 @@ export function Navbar() {
                     }
                   }}
                 >
-                  Sync On-Chain Balance
+                  Sync All Deposits
                 </Button>
               </div>
             </div>

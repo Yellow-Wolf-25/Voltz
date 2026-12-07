@@ -16,6 +16,7 @@ import {
   PublicKey,
   SystemProgram,
   Transaction,
+  TransactionInstruction,
 } from "@solana/web3.js";
 import nacl from "tweetnacl";
 import { AccountMode, FullPlatformState } from "@/lib/types";
@@ -44,6 +45,22 @@ interface StoredTokenEntry {
   exp: number;
 }
 
+export interface SubAccountSplTokenInfo {
+  symbol: string;
+  name: string;
+  mint: string;
+  ata: string;
+  decimals: number;
+  priceUsd: number;
+  onChainUi: number;
+  creditedUi: number;
+  uncreditedUi: number;
+  uncreditedUsd: number;
+  isOfficialUsdc: boolean;
+  mintableOnDevnet: boolean;
+  targetVaultId?: string;
+}
+
 export interface DepositSubAccountInfo {
   wallet: string;
   subAccountAddress: string;
@@ -51,9 +68,23 @@ export interface DepositSubAccountInfo {
   onChainSol: number;
   creditedSol: number;
   uncreditedSol: number;
+  splTokens?: SubAccountSplTokenInfo[];
+  totalUncreditedUsd?: number;
   demoUnlockFeeSol: number;
   demoUnlocked: boolean;
   explorerUrl: string;
+}
+
+const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+);
+
+function deriveAta(owner: PublicKey, mint: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    ASSOCIATED_TOKEN_PROGRAM_ID
+  )[0];
 }
 
 interface VoltContextValue {
@@ -72,6 +103,16 @@ interface VoltContextValue {
   unlockDemoWithWallet: () => Promise<void>;
   syncSubAccountDemoUnlock: () => Promise<void>;
   depositDevnetWithWallet: (solAmount: number) => Promise<void>;
+  depositSplWithWallet: (params: {
+    mint: string;
+    decimals: number;
+    uiAmount: number;
+    symbol: string;
+  }) => Promise<void>;
+  mintDevnetTestSpl: (
+    symbol: "vUSDC" | "NVDAx" | "TSLAx" | "AAPLx",
+    uiAmount: number
+  ) => Promise<void>;
   syncSubAccountDeposit: () => Promise<void>;
   withdrawDevnetUsd: (amountUsd: number) => Promise<void>;
   demoModalOpen: boolean;
@@ -482,6 +523,8 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
           onChainSol: Number(json.onChainSol || 0),
           creditedSol: Number(json.creditedSol || 0),
           uncreditedSol: Number(json.uncreditedSol || 0),
+          splTokens: Array.isArray(json.splTokens) ? json.splTokens : [],
+          totalUncreditedUsd: Number(json.totalUncreditedUsd || 0),
           demoUnlockFeeSol: Number(json.demoUnlockFeeSol || 2.5),
           demoUnlocked: Boolean(json.demoUnlocked),
           explorerUrl: json.explorerUrl,
@@ -637,16 +680,26 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
       const res = await authedPost<{
         creditedUsd?: number;
         solDeposited?: number;
+        splCredited?: Array<{ symbol: string; uiAmount: number; usdValue: number }>;
         explorerUrl?: string;
       }>("/api/collateral/sync", {
         emailOrSocial: web2User?.email,
       });
-      if (!res.ok) throw new Error(res.error || "No new Devnet SOL detected in your sub-account");
+      if (!res.ok) throw new Error(res.error || "No new Devnet SOL, USDC, or SPL tokens detected in your sub-account");
       setCollateralModalOpen(false);
       await Promise.all([refreshState(), refreshSubAccount()]);
+      const parts: string[] = [];
+      if (res.solDeposited && res.solDeposited > 0) {
+        parts.push(`+${res.solDeposited.toFixed(3)} SOL`);
+      }
+      if (Array.isArray(res.splCredited)) {
+        for (const sp of res.splCredited) {
+          parts.push(`+${sp.uiAmount.toFixed(2)} ${sp.symbol}`);
+        }
+      }
       showToast(
         "ok",
-        `Synced +${res.solDeposited?.toFixed(3)} Devnet SOL (+$${res.creditedUsd?.toFixed(2)} Real Devnet margin)!`,
+        `Synced ${parts.join(", ") || "Devnet deposit"} (+$${res.creditedUsd?.toFixed(2)} Real Devnet margin)!`,
         res.explorerUrl
       );
     } catch (e) {
@@ -673,6 +726,93 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [subAccount, refreshSubAccount, sendSolToAddress, syncSubAccountDeposit, refreshWalletSolBalance, showToast]
+  );
+
+  const depositSplWithWallet = useCallback(
+    async (params: { mint: string; decimals: number; uiAmount: number; symbol: string }) => {
+      if (!Number.isFinite(params.uiAmount) || params.uiAmount <= 0) {
+        showToast("err", `Enter a valid ${params.symbol} amount`);
+        return;
+      }
+      try {
+        const info = subAccount || (await refreshSubAccount());
+        if (!info?.subAccountAddress) {
+          throw new Error("Could not derive your personal Solana Devnet sub-account");
+        }
+        if (!connected || !publicKey) {
+          throw new Error(
+            `Connect Phantom/Solflare on Devnet, or send ${params.symbol} directly to your personal sub-account address below and click Sync.`
+          );
+        }
+
+        const mintPk = new PublicKey(params.mint);
+        const destOwnerPk = new PublicKey(info.subAccountAddress);
+        const sourceAta = deriveAta(publicKey, mintPk);
+        const destAta = deriveAta(destOwnerPk, mintPk);
+        const rawAmount = BigInt(Math.max(1, Math.round(params.uiAmount * 10 ** params.decimals)));
+
+        const createAtaIx = new TransactionInstruction({
+          programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+          keys: [
+            { pubkey: publicKey, isSigner: true, isWritable: true },
+            { pubkey: destAta, isSigner: false, isWritable: true },
+            { pubkey: destOwnerPk, isSigner: false, isWritable: false },
+            { pubkey: mintPk, isSigner: false, isWritable: false },
+            { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+            { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+          ],
+          data: Buffer.from([1]),
+        });
+
+        const transferBytes = new Uint8Array(10);
+        const dv = new DataView(transferBytes.buffer);
+        dv.setUint8(0, 12); // TransferChecked
+        dv.setBigUint64(1, rawAmount, true);
+        dv.setUint8(9, params.decimals);
+
+        const transferIx = new TransactionInstruction({
+          programId: TOKEN_PROGRAM_ID,
+          keys: [
+            { pubkey: sourceAta, isSigner: false, isWritable: true },
+            { pubkey: mintPk, isSigner: false, isWritable: false },
+            { pubkey: destAta, isSigner: false, isWritable: true },
+            { pubkey: publicKey, isSigner: true, isWritable: false },
+          ],
+          data: Buffer.from(transferBytes),
+        });
+
+        const tx = new Transaction().add(createAtaIx, transferIx);
+        const sig = await sendTransaction(tx, connection);
+        await connection.confirmTransaction(sig, "confirmed");
+        await syncSubAccountDeposit();
+      } catch (e) {
+        showToast("err", (e as Error).message);
+      }
+    },
+    [subAccount, refreshSubAccount, connected, publicKey, sendTransaction, connection, syncSubAccountDeposit, showToast]
+  );
+
+  const mintDevnetTestSpl = useCallback(
+    async (symbol: "vUSDC" | "NVDAx" | "TSLAx" | "AAPLx", uiAmount: number) => {
+      try {
+        const res = await authedPost<{
+          minted?: { txSig: string; explorerUrl: string; symbol: string; uiAmount: number };
+          synced?: { creditedUsd?: number } | null;
+        }>("/api/collateral/mint-devnet-spl", { symbol, uiAmount });
+        if (!res.ok) throw new Error(res.error || `Could not mint Devnet ${symbol}`);
+        await Promise.all([refreshState(), refreshSubAccount()]);
+        showToast(
+          "ok",
+          `Minted ${uiAmount} Devnet ${symbol} to your sub-account${
+            res.synced?.creditedUsd ? ` (+$${res.synced.creditedUsd.toFixed(2)} credited)` : ""
+          }!`,
+          res.minted?.explorerUrl
+        );
+      } catch (e) {
+        showToast("err", (e as Error).message);
+      }
+    },
+    [authedPost, refreshState, refreshSubAccount, showToast]
   );
 
   const withdrawDevnetUsd = useCallback(
@@ -788,6 +928,8 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         unlockDemoWithWallet,
         syncSubAccountDemoUnlock,
         depositDevnetWithWallet,
+        depositSplWithWallet,
+        mintDevnetTestSpl,
         syncSubAccountDeposit,
         withdrawDevnetUsd,
         demoModalOpen,

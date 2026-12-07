@@ -42,7 +42,8 @@ function earnTileGradient(symbol: string): React.CSSProperties {
 }
 
 export function StockEarnVaultsPanel() {
-  const { activeWallet, activeMode, authedPost, refreshState, showToast } = useVolt();
+  const { activeWallet, activeMode, authedPost, refreshState, setCollateralModalOpen, showToast } =
+    useVolt();
   const [sector, setSector] = useState<"ALL" | "EQUITIES" | "CRYPTO">("ALL");
   const [vaults, setVaults] = useState<HedgedEarnVault[]>([]);
   const [totalRealTvlUsd, setTotalRealTvlUsd] = useState(0);
@@ -147,13 +148,16 @@ export function StockEarnVaultsPanel() {
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
                         {v.symbol}
                       </span>
                       <Badge variant={v.sector === "EQUITIES" ? "ivory" : "default"}>
                         {v.sector === "EQUITIES" ? "Stock" : "Crypto"}
                       </Badge>
+                      {v.sector === "EQUITIES" && (
+                        <Badge variant="volt">SPL + USDC</Badge>
+                      )}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{v.name}</div>
                   </div>
@@ -236,6 +240,15 @@ export function StockEarnVaultsPanel() {
                     Withdraw
                   </Button>
                 </div>
+                {v.sector === "EQUITIES" && (
+                  <button
+                    type="button"
+                    onClick={() => setCollateralModalOpen(true)}
+                    className="w-full text-center text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--volt-text-accent)] underline underline-offset-4 cursor-pointer"
+                  >
+                    Deposit {v.symbol} SPL Mint or Swap SOL → USDC
+                  </button>
+                )}
               </div>
             </div>
           ))}

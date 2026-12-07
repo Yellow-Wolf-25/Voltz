@@ -19,6 +19,16 @@ import {
   sendAndConfirmTransaction,
   LAMPORTS_PER_SOL,
 } from "@solana/web3.js";
+import {
+  TOKEN_PROGRAM_ID,
+  SubAccountSplBalance,
+  SupportedSplTokenMeta,
+  VoltzTestSplSymbol,
+  deriveVoltzSplMintKeypair,
+  findAssociatedTokenAddress,
+  getSupportedSplTokensForSeed,
+  mintDevnetTestSplToOwner,
+} from "./splMints";
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
@@ -137,10 +147,19 @@ export class SolanaBridge {
       : this.vaultEscrowPda.toBase58();
   }
 
+  private getMasterSeed(): Buffer {
+    return this.keeper
+      ? Buffer.from(this.keeper.secretKey.subarray(0, 32))
+      : crypto
+          .createHash("sha256")
+          .update(process.env.VOLTZ_SUBACCOUNT_SEED || `voltz-devnet-seed:${this.programId.toBase58()}`)
+          .digest();
+  }
+
   /**
    * Deterministically derives a unique Solana Devnet deposit sub-account for a user wallet
    * using HMAC-SHA256 over server custody seeds + user wallet address.
-   * Only SOL sent directly to this user's personal sub-account can be credited to them,
+   * Only SOL or SPL tokens sent directly to this user's personal sub-account can be credited to them,
    * eliminating spoofable transaction-signature proof submission.
    */
   public deriveUserDepositSubAccount(wallet: string): {
@@ -149,12 +168,7 @@ export class SolanaBridge {
     keypair: Keypair;
   } {
     const cleanWallet = wallet.trim();
-    const masterSeed = this.keeper
-      ? Buffer.from(this.keeper.secretKey.subarray(0, 32))
-      : crypto
-          .createHash("sha256")
-          .update(process.env.VOLTZ_SUBACCOUNT_SEED || `voltz-devnet-seed:${this.programId.toBase58()}`)
-          .digest();
+    const masterSeed = this.getMasterSeed();
     const derivedSeed = crypto
       .createHmac("sha256", masterSeed)
       .update(`voltz:subaccount:v1:${cleanWallet}`)
@@ -164,6 +178,103 @@ export class SolanaBridge {
       address: keypair.publicKey.toBase58(),
       seedLabel: "voltz:subaccount:v1",
       keypair,
+    };
+  }
+
+  /**
+   * Returns Official Devnet USDC + Voltz deterministic Devnet SPL mints (vUSDC, NVDAx, TSLAx, AAPLx).
+   */
+  public getSupportedSplTokens(): SupportedSplTokenMeta[] {
+    return getSupportedSplTokensForSeed(this.getMasterSeed());
+  }
+
+  /**
+   * Reads live on-chain SPL token balances (USDC, vUSDC, NVDAx, TSLAx, AAPLx)
+   * held by a user's personal seed-derived Solana Devnet sub-account.
+   */
+  public async getSubAccountSplBalances(wallet: string): Promise<SubAccountSplBalance[]> {
+    const sub = this.deriveUserDepositSubAccount(wallet);
+    const supported = this.getSupportedSplTokens();
+    const rawByMint = new Map<string, bigint>();
+
+    try {
+      const parsed = await this.connection.getParsedTokenAccountsByOwner(
+        sub.keypair.publicKey,
+        { programId: TOKEN_PROGRAM_ID },
+        "confirmed"
+      );
+      for (const acc of parsed.value) {
+        const info = (acc.account.data as { parsed?: { info?: { mint?: string; tokenAmount?: { amount?: string } } } })
+          ?.parsed?.info;
+        if (!info?.mint || !info?.tokenAmount?.amount) continue;
+        const prev = rawByMint.get(info.mint) ?? 0n;
+        rawByMint.set(info.mint, prev + BigInt(info.tokenAmount.amount));
+      }
+    } catch {
+      // Offline / RPC fallback -> zero balances
+    }
+
+    return supported.map((meta) => {
+      const mintPk = new PublicKey(meta.mintAddress);
+      const ata = findAssociatedTokenAddress(sub.keypair.publicKey, mintPk).toBase58();
+      const raw = rawByMint.get(meta.mintAddress) ?? 0n;
+      const uiAmount = Number(raw) / 10 ** meta.decimals;
+      const usdValue = Math.round(uiAmount * meta.priceUsd * 1_000_000) / 1_000_000;
+      return {
+        symbol: meta.symbol,
+        name: meta.name,
+        mint: meta.mintAddress,
+        ata,
+        decimals: meta.decimals,
+        rawAmount: raw.toString(),
+        uiAmount,
+        priceUsd: meta.priceUsd,
+        usdValue,
+        isOfficialUsdc: meta.isOfficialUsdc,
+        mintableOnDevnet: meta.mintableOnDevnet,
+        targetVaultId: meta.targetVaultId,
+      };
+    });
+  }
+
+  /**
+   * Mints Devnet test SPL tokens (vUSDC, NVDAx, TSLAx, AAPLx) directly to the user's
+   * personal seed-derived sub-account ATA on Solana Devnet when the keeper has SOL.
+   */
+  public async mintTestSplToSubAccount(params: {
+    wallet: string;
+    symbol: VoltzTestSplSymbol;
+    uiAmount: number;
+  }): Promise<{
+    txSig: string;
+    explorerUrl: string;
+    mint: string;
+    ata: string;
+    uiAmount: number;
+    symbol: VoltzTestSplSymbol;
+  }> {
+    if (!this.keeper || this.keeperBalanceSol < 0.01) {
+      throw new Error(
+        "Devnet SPL test minter requires a funded keeper key, or deposit Official Circle Devnet USDC (4zMMC9...ncDU) from faucet.circle.com directly into your sub-account."
+      );
+    }
+    const sub = this.deriveUserDepositSubAccount(params.wallet);
+    const mintKp = deriveVoltzSplMintKeypair(this.getMasterSeed(), params.symbol);
+    const res = await mintDevnetTestSplToOwner({
+      connection: this.connection,
+      keeper: this.keeper,
+      mintKeypair: mintKp,
+      recipientOwner: sub.keypair.publicKey,
+      uiAmount: params.uiAmount,
+      decimals: 6,
+    });
+    return {
+      txSig: res.txSig,
+      explorerUrl: `https://solscan.io/tx/${res.txSig}?cluster=${this.cluster}`,
+      mint: res.mint,
+      ata: res.ata,
+      uiAmount: params.uiAmount,
+      symbol: params.symbol,
     };
   }
 

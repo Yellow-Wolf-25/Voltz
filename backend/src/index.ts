@@ -137,6 +137,73 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
     }
   });
 
+  // Public list of supported Solana Devnet SPL mints (Official USDC + Voltz vUSDC / NVDAx / TSLAx / AAPLx)
+  app.get("/api/collateral/spl-mints", (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      cluster: solana.cluster,
+      mints: solana.getSupportedSplTokens(),
+      swapPartners: [
+        {
+          name: "Jupiter Swap (SOL -> USDC)",
+          url: "https://jup.ag/swap/SOL-USDC",
+        },
+        {
+          name: "Raydium Swap (SOL -> USDC)",
+          url: "https://raydium.io/swap/?inputMint=sol&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1",
+        },
+        {
+          name: "Circle Devnet USDC Faucet",
+          url: "https://faucet.circle.com",
+        },
+      ],
+    });
+  });
+
+  // Devnet Test SPL Token Faucet (mints real Devnet vUSDC / NVDAx / TSLAx / AAPLx to user's sub-account ATA)
+  const splMintCooldownByWallet = new Map<string, number>();
+  app.post("/api/collateral/mint-devnet-spl", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const wallet = req.auth!.wallet;
+      const lastMs = splMintCooldownByWallet.get(wallet) ?? 0;
+      if (Date.now() - lastMs < 30_000) {
+        throw new HttpStatusError(429, "Please wait 30 seconds between Devnet SPL test mints");
+      }
+      const rawSymbol = String(req.body?.symbol || "vUSDC").trim();
+      const allowed = ["vUSDC", "NVDAx", "TSLAx", "AAPLx"] as const;
+      if (!(allowed as readonly string[]).includes(rawSymbol)) {
+        throw new HttpStatusError(400, "Supported Devnet test mints: vUSDC, NVDAx, TSLAx, AAPLx");
+      }
+      const symbol = rawSymbol as (typeof allowed)[number];
+      const maxAmt = symbol === "vUSDC" ? 100 : 2;
+      const reqAmt = Math.max(0.1, Math.min(maxAmt, Number(req.body?.uiAmount || (symbol === "vUSDC" ? 100 : 1))));
+
+      splMintCooldownByWallet.set(wallet, Date.now());
+      let minted;
+      try {
+        minted = await solana.mintTestSplToSubAccount({
+          wallet,
+          symbol,
+          uiAmount: reqAmt,
+        });
+      } catch (err) {
+        splMintCooldownByWallet.delete(wallet);
+        throw new HttpStatusError(503, (err as Error).message);
+      }
+
+      let synced = null;
+      try {
+        synced = await engine.syncSubAccountDeposit({ wallet });
+      } catch {
+        // User can click Sync manually if RPC lags briefly
+      }
+      onMutate?.();
+      res.json({ ok: true, minted, synced });
+    } catch (e) {
+      handleRouteError(res, e);
+    }
+  });
+
   // Real Devnet Mode: Deterministic seed-derived deposit sub-account per user
   app.get("/api/collateral/subaccount", requireAuth, async (req: Request, res: Response) => {
     try {

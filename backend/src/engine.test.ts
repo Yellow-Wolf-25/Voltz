@@ -15,6 +15,8 @@ import { createVoltzApp } from "./index";
 import { AssetSymbol, OracleTick } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
 import { buildLoginMessage } from "./auth";
+import { OFFICIAL_DEVNET_USDC_MINT } from "./splMints";
+import { V3FeatureStore } from "./v3Features";
 
 function makeFreshOracles(now = Date.now(), btcSpot = 96000): Record<AssetSymbol, OracleTick> {
   const sec = Math.floor(now / 1000);
@@ -1176,7 +1178,90 @@ async function runAcceptanceSuite() {
     }
   }
 
-  console.log("\n=== ALL 16 ACCEPTANCE, SECURITY & V3 ENGINE TESTS PASSED! ===");
+  // =========================================================================
+  // Test 17: Devnet SPL Mints (USDC + NVDAx/TSLAx/AAPLx), Multi-Asset Sub-Account Sync & Earn Vault Conservation
+  // =========================================================================
+  {
+    const { engine, bridge } = createTestEngine();
+    const supported = bridge.getSupportedSplTokens();
+    const usdcMeta = supported.find((t) => t.symbol === "USDC");
+    const nvdaMeta = supported.find((t) => t.symbol === "NVDAx");
+    const tslaMeta = supported.find((t) => t.symbol === "TSLAx");
+    const aaplMeta = supported.find((t) => t.symbol === "AAPLx");
+    assert.ok(usdcMeta && usdcMeta.mintAddress === OFFICIAL_DEVNET_USDC_MINT, "Official Circle Devnet USDC mint must be registered");
+    assert.ok(nvdaMeta && tslaMeta && aaplMeta, "Deterministic NVDAx, TSLAx, AAPLx Devnet SPL mints must be registered");
+
+    const userWallet = Keypair.generate().publicKey.toBase58();
+    const sub = bridge.deriveUserDepositSubAccount(userWallet);
+
+    // Mock 0 SOL + 150 USDC + 1 NVDAx ($138.50) arriving in user's personal seed-derived sub-account
+    bridge.getSubAccountBalanceLamports = async () => ({
+      address: sub.address,
+      lamports: 0,
+      sol: 0,
+    });
+    bridge.getSubAccountSplBalances = async () => [
+      {
+        symbol: "USDC",
+        name: usdcMeta.name,
+        mint: usdcMeta.mintAddress,
+        ata: sub.address,
+        decimals: 6,
+        rawAmount: String(150 * 1_000_000),
+        uiAmount: 150,
+        priceUsd: 1.0,
+        usdValue: 150,
+        isOfficialUsdc: true,
+        mintableOnDevnet: false,
+      },
+      {
+        symbol: "NVDAx",
+        name: nvdaMeta.name,
+        mint: nvdaMeta.mintAddress,
+        ata: sub.address,
+        decimals: 6,
+        rawAmount: String(1 * 1_000_000),
+        uiAmount: 1,
+        priceUsd: 138.5,
+        usdValue: 138.5,
+        isOfficialUsdc: false,
+        mintableOnDevnet: true,
+        targetVaultId: "EARN-NVDAX",
+      },
+    ];
+
+    const synced = await engine.syncSubAccountDeposit({ wallet: userWallet });
+    assert.equal(synced.creditedUsd, 288.5, "150 USDC + 1 NVDAx ($138.50) must credit $288.50");
+    assert.equal(synced.splCredited.length, 2);
+
+    // Anti-replay check: immediate second sync with no new SPL must fail with 400
+    await assert.rejects(
+      () => engine.syncSubAccountDeposit({ wallet: userWallet }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    const invAfterSync = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invAfterSync.ok, true);
+    assert.equal(invAfterSync.driftUsd, 0, "Conservation drift after SPL deposit sync must be $0.000000");
+
+    // Verify Hold-to-Earn Stock Vault deposit + withdrawal maintains $0.000000 conservation drift
+    const v3 = new V3FeatureStore(engine);
+    v3.depositToEarnVault(userWallet, "EARN-NVDAX", 138.5);
+    const invDuringEarn = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invDuringEarn.ok, true);
+    assert.equal(invDuringEarn.driftUsd, 0, "Conservation drift during Earn Vault deposit must be $0.000000");
+
+    v3.withdrawFromEarnVault(userWallet, "EARN-NVDAX", 138.5);
+    const invAfterWithdraw = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invAfterWithdraw.ok, true);
+    assert.equal(invAfterWithdraw.driftUsd, 0, "Conservation drift after Earn Vault withdraw must be $0.000000");
+
+    console.log(
+      `[PASS] Test 17: Devnet SPL Mints (USDC + NVDAx/TSLAx/AAPLx), $288.50 multi-asset sync, anti-replay & Earn Vault conservation (drift $0.000000) verified`
+    );
+  }
+
+  console.log("\n=== ALL 17 ACCEPTANCE, SECURITY & V3 ENGINE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {

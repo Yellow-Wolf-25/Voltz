@@ -187,7 +187,23 @@ export class V3FeatureStore {
   public alerts: OddsAlertRule[] = [];
   private evalTimer: NodeJS.Timeout | null = null;
 
-  constructor(private readonly engine: VoltEngine) {}
+  constructor(private readonly engine: VoltEngine) {
+    this.engine.registerExternalLockedUsdProvider((mode) => {
+      let earnPrincipal = 0;
+      for (const pos of this.earnPositions.values()) {
+        if (pos.mode === mode && pos.depositedUsd > 0) {
+          earnPrincipal += pos.depositedUsd;
+        }
+      }
+      let activeLoans = 0;
+      for (const l of this.loans) {
+        if (l.mode === mode && l.status === "ACTIVE") {
+          activeLoans += l.principalUsd;
+        }
+      }
+      return round6(earnPrincipal - activeLoans);
+    });
+  }
 
   public startBackgroundEvaluator(): void {
     if (this.evalTimer) return;
@@ -395,6 +411,7 @@ export class V3FeatureStore {
       }
       return {
         ...cfg,
+        acceptedAssets: ["USDC", cfg.symbol],
         realTvlUsd,
         userDepositedUsd,
         userAccruedYieldUsd,
@@ -472,6 +489,9 @@ export class V3FeatureStore {
       acc.liveBalanceUsd = round6(acc.liveBalanceUsd + reqAmt);
     }
     acc.balanceUsd = mode === "DEMO" ? acc.demoBalanceUsd : acc.liveBalanceUsd;
+    if (yieldPortion > 0) {
+      this.engine.adjustExternalInflow(mode, round6(yieldPortion));
+    }
 
     return {
       withdrawnUsd: reqAmt,
@@ -716,6 +736,27 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
       const { vaultId, amountUsd } = req.body || {};
       const result = store.depositToEarnVault(
         req.auth!.wallet,
+        String(vaultId || ""),
+        Number(amountUsd)
+      );
+      res.json({ ok: true, ...result });
+    } catch (e) {
+      const status = e instanceof HttpStatusError ? e.statusCode : 400;
+      res.status(status).json({ ok: false, error: (e as Error).message });
+    }
+  });
+
+  router.post("/earn/deposit-spl", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { vaultId, amountUsd } = req.body || {};
+      const wallet = req.auth!.wallet;
+      try {
+        await engine.syncSubAccountDeposit({ wallet });
+      } catch {
+        // Proceed if balance was already synced
+      }
+      const result = store.depositToEarnVault(
+        wallet,
         String(vaultId || ""),
         Number(amountUsd)
       );

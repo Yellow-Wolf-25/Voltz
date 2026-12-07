@@ -14,6 +14,7 @@ const MOBILE_TABS = [
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  if (pathname === "/") return null;
 
   return (
     <nav
