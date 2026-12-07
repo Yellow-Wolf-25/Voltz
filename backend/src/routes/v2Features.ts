@@ -11,7 +11,9 @@ import {
   getCatalogMarketById,
   getCatalogMarkets,
   getMarketDisputeInfo,
+  recordCatalogMarketVolume,
 } from "../marketsCatalog";
+import { registerCommunityRoutes } from "../communityMarkets";
 import {
   SPARK_PM_AMM_PROGRAM_ID,
   VOLTZ_PROGRAM_ID,
@@ -334,6 +336,7 @@ export function createV2FeaturesRouter(
   const commitmentBatches = createSeededCommitmentBatches();
   const shieldRecords: VoltzShieldRecord[] = [];
   const claimedInvalidRefunds = new Set<string>();
+  const communityManager = registerCommunityRoutes(router, engine);
 
   // --------------------------------------------------------------------------
   // 1. Markets Catalog (IPO, Hackathon, Zero-Liquidation Catalyst) — Public GET
@@ -345,7 +348,7 @@ export function createV2FeaturesRouter(
     res.json({
       ok: true,
       count: markets.length,
-      categories: ["IPO", "HACKATHON", "CATALYST"],
+      categories: ["IPO", "HACKATHON", "CATALYST", "MACRO", "EQUITIES", "COMMUNITY"],
       markets,
     });
   });
@@ -606,6 +609,8 @@ export function createV2FeaturesRouter(
         entryPrice,
         auth: req.auth,
       });
+      recordCatalogMarketVolume(market.id, collateralUsd);
+      communityManager.touchPredictionActivity(market.id, collateralUsd);
       onMutate?.();
       res.json({
         ok: true,

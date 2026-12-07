@@ -1,4 +1,10 @@
-export type CatalogMarketCategory = "IPO" | "HACKATHON" | "CATALYST";
+export type CatalogMarketCategory =
+  | "IPO"
+  | "HACKATHON"
+  | "CATALYST"
+  | "MACRO"
+  | "EQUITIES"
+  | "COMMUNITY";
 
 export type CatalogMarketStatus =
   | "OPEN"
@@ -53,6 +59,19 @@ export interface CatalogMarket {
       recentMovesPct: number[];
     };
   };
+  communityMeta?: {
+    creatorWallet: string;
+    oracleType: "PYTH_HERMES" | "SOLANA_DEX_TWAP";
+    oracleFeedOrMint: string;
+    referenceSpotUsd: number;
+    strikePriceUsd: number;
+    seededLiquidityUsd: number;
+    minVolumeToKeepUsd: number;
+    sunsetAfterHours: number;
+    createdAtMs: number;
+    lastActivityMs: number;
+    sunsetAtMs: number;
+  };
 }
 
 export interface MarketDisputeInfo {
@@ -84,8 +103,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "STRIPE",
     yesPrice: 0.62,
     noPrice: 0.38,
-    volumeUsd: 482_500,
-    liquidityUsd: 165_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "SEC Form S-1/424B4 final diluted share count multiplied by primary exchange (NYSE/NASDAQ) official Day-1 closing print",
@@ -111,8 +130,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "STARLINK",
     yesPrice: 0.34,
     noPrice: 0.66,
-    volumeUsd: 735_200,
-    liquidityUsd: 210_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Official NYSE/NASDAQ listing notice and SEC EDGAR Form 8-A / S-1 effectiveness filing for Starlink or SpaceX spin-off entity",
@@ -137,8 +156,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "DBRX",
     yesPrice: 0.56,
     noPrice: 0.44,
-    volumeUsd: 318_900,
-    liquidityUsd: 120_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "NASDAQ/NYSE official closing auction print vs final IPO prospectus offer price (SEC Form 424B4)",
@@ -164,8 +183,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "ANDURIL",
     yesPrice: 0.48,
     noPrice: 0.52,
-    volumeUsd: 194_400,
-    liquidityUsd: 88_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "SEC Form 424B4 diluted share count multiplied by primary exchange official opening auction cross",
@@ -183,7 +202,7 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
   },
 
   // =========================================================================
-  // HACKATHON MARKETS (Solana Perps & Prediction Markets Hackathon)
+  // HACKATHON MARKETS
   // =========================================================================
   {
     id: "HACK-SOL-SUBMISSIONS",
@@ -194,8 +213,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "HACK-SUB",
     yesPrice: 0.68,
     noPrice: 0.32,
-    volumeUsd: 142_800,
-    liquidityUsd: 64_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Official Solana Perps & Prediction Markets Hackathon organizer final submission tally announcement",
@@ -219,8 +238,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "HACK-CAT",
     yesPrice: 0.59,
     noPrice: 0.41,
-    volumeUsd: 186_300,
-    liquidityUsd: 78_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Official hackathon judging panel winners publication and signed organizer results post",
@@ -244,8 +263,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "HACK-PRIZE",
     yesPrice: 0.54,
     noPrice: 0.46,
-    volumeUsd: 98_400,
-    liquidityUsd: 52_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Official hackathon sponsor & prize pool breakdown published by event organizers",
@@ -269,8 +288,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "HACK-MECH",
     yesPrice: 0.64,
     noPrice: 0.36,
-    volumeUsd: 112_600,
-    liquidityUsd: 58_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Official hackathon winners announcement and verified public repository architecture of the winning submission",
@@ -298,8 +317,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "NVDA",
     yesPrice: 0.47,
     noPrice: 0.53,
-    volumeUsd: 624_000,
-    liquidityUsd: 240_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Pyth Equity NVDA/USD feed & NASDAQ official closing print 24h post-earnings release vs pre-earnings close",
@@ -333,8 +352,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "TSLA",
     yesPrice: 0.51,
     noPrice: 0.49,
-    volumeUsd: 518_400,
-    liquidityUsd: 195_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Pyth Equity TSLA/USD feed & NASDAQ official closing print 24h post-earnings release vs pre-earnings close",
@@ -368,8 +387,8 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
     ticker: "SOL",
     yesPrice: 0.44,
     noPrice: 0.56,
-    volumeUsd: 389_700,
-    liquidityUsd: 170_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Pyth SOL/USD 5-tick TWAP at 48h post-activation cutoff vs pre-activation snapshot",
@@ -393,22 +412,237 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
       },
     },
   },
+
+  // =========================================================================
+  // MACRO MARKETS
+  // =========================================================================
+  {
+    id: "MACRO-FED-RATE",
+    category: "MACRO",
+    title: "FOMC next meeting cuts target rate by >= 25 bps?",
+    subtitle:
+      "Resolves YES if the Federal Open Market Committee lowers the federal funds target range by 25 bps or more at its next scheduled decision.",
+    ticker: "FOMC",
+    yesPrice: 0.58,
+    noPrice: 0.42,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource:
+      "Federal Reserve Board official FOMC implementation note and target range statement",
+    resolutionTime: "2026-12-18T19:00:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "MACRO-GOLD-3200",
+    category: "MACRO",
+    title: "Gold (XAU/USD) Pyth 5-tick TWAP breaks $3,200/oz before year-end?",
+    subtitle:
+      "Resolves YES if the verified Pyth XAU/USD 5-tick TWAP prints >= $3,200.00/oz at any hourly checkpoint prior to Dec 31, 2026 UTC.",
+    ticker: "XAU",
+    yesPrice: 0.49,
+    noPrice: 0.51,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Network XAU/USD verified price feed (5-tick TWAP)",
+    resolutionTime: "2026-12-31T23:59:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "MACRO-SOL-ETF",
+    category: "MACRO",
+    title: "US Spot Solana ETF receives SEC S-1 effectiveness before Q1 close?",
+    subtitle:
+      "Resolves YES if at least one US Spot Solana ETF issuer receives SEC S-1 effectiveness and begins regular-way trading before Q1 close.",
+    ticker: "SOL-ETF",
+    yesPrice: 0.64,
+    noPrice: 0.36,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "SEC EDGAR official Form S-1 effectiveness notice & exchange listing circular",
+    resolutionTime: "2027-03-31T21:00:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "MACRO-CPI-COOL",
+    category: "MACRO",
+    title: "Next US Headline CPI YoY print comes in <= 2.6%?",
+    subtitle:
+      "Resolves YES if the Bureau of Labor Statistics next monthly CPI-U 12-month percentage change prints at or below 2.6%.",
+    ticker: "US-CPI",
+    yesPrice: 0.55,
+    noPrice: 0.45,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "US Bureau of Labor Statistics official CPI news release",
+    resolutionTime: "2026-12-12T13:30:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+
+  // =========================================================================
+  // EQUITIES MARKETS
+  // =========================================================================
+  {
+    id: "EQ-AAPL-AI",
+    category: "EQUITIES",
+    title: "AAPL post-earnings 24h close exceeds +4.5% on AI Services growth?",
+    subtitle:
+      "Zero-liquidation equity earnings contract backed by Pyth AAPL/USD oracle & NASDAQ official closing print.",
+    ticker: "AAPL",
+    yesPrice: 0.52,
+    noPrice: 0.48,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Equity AAPL/USD feed & NASDAQ official closing print",
+    resolutionTime: "2026-11-05T21:05:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+    catalystMeta: {
+      underlyingTicker: "AAPL",
+      eventType: "EARNINGS",
+      thresholdLabel: "> +4.5% Post-Earnings Close",
+      settlementWindowLabel: "T+24h Auto-USDC Settlement",
+      impliedMovePct: 4.8,
+      historicalReactions: {
+        avgAbsMovePct: 4.8,
+        movedUpCount: 5,
+        sampleSize: 8,
+        recentMovesPct: [6.1, -3.4, 4.9, 2.2, -4.8, 7.3, 3.5, -2.9],
+      },
+    },
+  },
+  {
+    id: "EQ-MSFT-CLOUD",
+    category: "EQUITIES",
+    title: "MSFT Azure YoY constant-currency growth >= 32% in next 10-Q?",
+    subtitle:
+      "Resolves YES if Microsoft's official earnings release reports Intelligent Cloud Azure constant-currency YoY revenue growth >= 32%.",
+    ticker: "MSFT",
+    yesPrice: 0.61,
+    noPrice: 0.39,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Microsoft Investor Relations quarterly Form 10-Q & earnings release",
+    resolutionTime: "2026-10-30T21:00:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "EQ-SPY-620",
+    category: "EQUITIES",
+    title: "S&P 500 (SPY) closes above $620 before monthly options expiry?",
+    subtitle:
+      "Resolves YES if SPY official regular-session closing price prints >= $620.00 on or before monthly OPEX Friday.",
+    ticker: "SPY",
+    yesPrice: 0.57,
+    noPrice: 0.43,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Equity SPY/USD feed & NYSE Arca official closing print",
+    resolutionTime: "2026-12-18T21:00:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+]);
+
+// ============================================================================
+// Dynamic Community Prediction Registry & Real Live Trade Volume Tracking
+// ============================================================================
+
+const dynamicCommunityMarkets = new Map<string, CatalogMarket>();
+const liveMarketVolumeById = new Map<string, number>();
+
+export function registerDynamicCommunityPrediction(market: CatalogMarket): void {
+  dynamicCommunityMarkets.set(market.id.toUpperCase(), market);
+}
+
+export function removeDynamicCommunityPrediction(id: string): void {
+  dynamicCommunityMarkets.delete(id.trim().toUpperCase());
+}
+
+export function recordCatalogMarketVolume(id: string, volumeDeltaUsd: number): void {
+  const key = id.trim().toUpperCase();
+  const delta = Math.max(0, Number(volumeDeltaUsd) || 0);
+  const next = Math.round(((liveMarketVolumeById.get(key) ?? 0) + delta) * 1_000_000) / 1_000_000;
+  liveMarketVolumeById.set(key, next);
+  const dyn = dynamicCommunityMarkets.get(key);
+  if (dyn) {
+    dyn.volumeUsd = next;
+    if (dyn.communityMeta) {
+      dyn.communityMeta.lastActivityMs = Date.now();
+    }
+  }
+}
+
+function withLiveVolume(m: CatalogMarket): CatalogMarket {
+  const key = m.id.toUpperCase();
+  const liveVol = liveMarketVolumeById.get(key);
+  if (liveVol === undefined) return m;
+  return { ...m, volumeUsd: liveVol };
+}
+
+const VALID_CATEGORIES = new Set<CatalogMarketCategory>([
+  "IPO",
+  "HACKATHON",
+  "CATALYST",
+  "MACRO",
+  "EQUITIES",
+  "COMMUNITY",
 ]);
 
 export function getCatalogMarkets(category?: string): CatalogMarket[] {
+  const all = [
+    ...Array.from(dynamicCommunityMarkets.values()),
+    ...CATALOG_MARKETS,
+  ].map(withLiveVolume);
+
   if (!category || category.toUpperCase() === "ALL") {
-    return [...CATALOG_MARKETS];
+    return all;
   }
-  const normalized = category.toUpperCase();
-  if (normalized !== "IPO" && normalized !== "HACKATHON" && normalized !== "CATALYST") {
+  const normalized = category.toUpperCase() as CatalogMarketCategory;
+  if (!VALID_CATEGORIES.has(normalized)) {
     return [];
   }
-  return CATALOG_MARKETS.filter((m) => m.category === normalized);
+  return all.filter((m) => m.category === normalized);
 }
 
 export function getCatalogMarketById(id: string): CatalogMarket | undefined {
   const clean = id.trim().toUpperCase();
-  return CATALOG_MARKETS.find((m) => m.id.toUpperCase() === clean);
+  const dyn = dynamicCommunityMarkets.get(clean);
+  if (dyn) return withLiveVolume(dyn);
+  const found = CATALOG_MARKETS.find((m) => m.id.toUpperCase() === clean);
+  return found ? withLiveVolume(found) : undefined;
 }
 
 export function getMarketDisputeInfo(id: string): MarketDisputeInfo | undefined {

@@ -17,6 +17,8 @@ import { SolanaBridge } from "./solanaBridge";
 import { buildLoginMessage } from "./auth";
 import { OFFICIAL_DEVNET_USDC_MINT } from "./splMints";
 import { V3FeatureStore } from "./v3Features";
+import { CommunityMarketManager, verifyTokenOracle } from "./communityMarkets";
+import { getCatalogMarkets } from "./marketsCatalog";
 
 function makeFreshOracles(now = Date.now(), btcSpot = 96000): Record<AssetSymbol, OracleTick> {
   const sec = Math.floor(now / 1000);
@@ -1261,7 +1263,101 @@ async function runAcceptanceSuite() {
     );
   }
 
-  console.log("\n=== ALL 17 ACCEPTANCE, SECURITY & V3 ENGINE TESTS PASSED! ===");
+  // =========================================================================
+  // Test 18: Expanded Multi-Sector Catalog, Verified Oracle Listing, Community Perp & Auto-Delete LP Refund
+  // =========================================================================
+  {
+    const baseCatalog = getCatalogMarkets();
+    assert.ok(baseCatalog.length >= 18, `Expected >= 18 curated markets, got ${baseCatalog.length}`);
+    assert.ok(baseCatalog.some((m) => m.category === "MACRO"), "MACRO markets must exist");
+    assert.ok(baseCatalog.some((m) => m.category === "EQUITIES"), "EQUITIES markets must exist");
+    assert.ok(baseCatalog.every((m) => m.volumeUsd === 0), "Curated catalog must start with $0 fake volume");
+
+    // Verify Pyth token oracle validation
+    const wifOracle = await verifyTokenOracle({ symbol: "WIF", oracleType: "PYTH_HERMES" });
+    assert.equal(wifOracle.verified, true);
+    assert.ok(wifOracle.priceUsd > 0);
+    await assert.rejects(
+      () => verifyTokenOracle({ symbol: "FAKEUNLISTED99", oracleType: "PYTH_HERMES" }),
+      (err: unknown) => err instanceof HttpStatusError && err.statusCode === 400
+    );
+
+    const { engine } = createTestEngine();
+    const creator = Keypair.generate().publicKey.toBase58();
+    await engine.depositRealDevnetSol({
+      wallet: creator,
+      txSig: `VALID_DEPOSIT_10_SOL_COMM_${creator.slice(0, 6)}`,
+    });
+    const startBal = engine.getFullState(creator).user!.account.liveBalanceUsd;
+
+    const comm = new CommunityMarketManager(engine);
+    // 1. Create Community Prediction Market ($60 LP seed, 1h sunset)
+    const predCreated = await comm.createCommunityMarket({
+      wallet: creator,
+      productType: "PREDICTION",
+      symbol: "WIF",
+      oracleType: "PYTH_HERMES",
+      seedLiquidityUsd: 60,
+      sunsetAfterHours: 1,
+      minVolumeToKeepUsd: 50,
+    });
+    assert.ok(predCreated.prediction && predCreated.catalogMarket);
+    assert.ok(
+      getCatalogMarkets("COMMUNITY").some((m) => m.id === predCreated.prediction!.id),
+      "Community prediction market must appear in catalog"
+    );
+
+    // 2. Create Community Perp ($120 LP seed) + Open & Close LONG trade
+    const perpCreated = await comm.createCommunityMarket({
+      wallet: creator,
+      productType: "PERP",
+      symbol: "BONK",
+      oracleType: "PYTH_HERMES",
+      maxLeverage: 10,
+      seedLiquidityUsd: 120,
+      sunsetAfterHours: 1,
+    });
+    assert.ok(perpCreated.perp);
+    const opened = comm.openCommunityPerpPosition({
+      wallet: creator,
+      marketId: perpCreated.perp.id,
+      side: "LONG",
+      marginUsd: 20,
+      leverage: 5,
+    });
+    assert.equal(opened.position.closed, false);
+    const invMid = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invMid.driftUsd, 0, "Conservation drift during open community perp must be $0.000000");
+
+    comm.closeCommunityPerpPosition(creator, opened.position.id);
+    const invAfterClose = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invAfterClose.driftUsd, 0, "Conservation drift after closing community perp must be $0.000000");
+
+    // 3. Advance clock +2 hours with 0 volume on WIF prediction -> Auto-Delete + 100% $60 LP refund!
+    const swept = comm.sweepInactiveCommunityMarkets(Date.now() + 2 * 3_600_000);
+    assert.ok(
+      swept.deletedIds.includes(predCreated.prediction.id),
+      "Inactive WIF community prediction market must be auto-deleted"
+    );
+    assert.equal(swept.totalRefundedUsd, 60);
+    assert.ok(
+      !getCatalogMarkets("COMMUNITY").some((m) => m.id === predCreated.prediction!.id),
+      "Auto-deleted market must be removed from active catalog"
+    );
+
+    // Delist BONK-PERP too & confirm creator recovers full balance (minus trading fees retained in pool -> returned on delist!)
+    comm.delistByCreator(creator, perpCreated.perp.id);
+    const endBal = engine.getFullState(creator).user!.account.liveBalanceUsd;
+    assert.ok(Math.abs(endBal - startBal) < 0.01, `Expected creator balance ~$${startBal}, got $${endBal}`);
+    const invFinal = engine.verifyAccountingInvariant("DEVNET_LIVE");
+    assert.equal(invFinal.driftUsd, 0, "Final conservation drift after auto-delete & delist must be $0.000000");
+
+    console.log(
+      `[PASS] Test 18: 18+ multi-sector catalog, verified Pyth oracle listing, community perp trade & auto-delete 100% LP refund (drift $0.000000) verified`
+    );
+  }
+
+  console.log("\n=== ALL 18 ACCEPTANCE, SECURITY & COMMUNITY MARKET TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {

@@ -8,10 +8,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Plus,
   Scale,
+  Search,
   Share2,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -22,9 +25,11 @@ import {
   CatalystPosition,
 } from "@/lib/types";
 import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
+import { CreateCommunityMarketModal } from "@/components/CreateCommunityMarketModal";
 import { Badge, Button, Card, Input, Modal, SkeletonCard, Tabs } from "@/components/ui";
 
 type FilterTab = "ALL" | CatalogMarketCategory;
+type SortMode = "TRENDING" | "LIQUIDITY" | "CLOSING_SOON";
 
 const FALLBACK_CATALOG_MARKETS: CatalogMarket[] = [
   {
@@ -179,6 +184,9 @@ export function NewMarketsSection() {
   const [markets, setMarkets] = useState<CatalogMarket[]>(FALLBACK_CATALOG_MARKETS);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("TRENDING");
+  const [createOpen, setCreateOpen] = useState(false);
   const [expandedRulesId, setExpandedRulesId] = useState<string | null>(null);
   const [inspectMarket, setInspectMarket] = useState<CatalogMarket | null>(null);
   const [tradeTarget, setTradeTarget] = useState<{
@@ -233,9 +241,50 @@ export function NewMarketsSection() {
   }, [fetchMyPositions]);
 
   const filteredMarkets = useMemo(() => {
-    if (activeTab === "ALL") return markets;
-    return markets.filter((m) => m.category === activeTab);
-  }, [markets, activeTab]);
+    let list = activeTab === "ALL" ? markets : markets.filter((m) => m.category === activeTab);
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (m) =>
+          m.title.toLowerCase().includes(q) ||
+          m.ticker.toLowerCase().includes(q) ||
+          m.category.toLowerCase().includes(q)
+      );
+    }
+    const copy = [...list];
+    if (sortMode === "LIQUIDITY") {
+      copy.sort((a, b) => b.liquidityUsd - a.liquidityUsd || b.volumeUsd - a.volumeUsd);
+    } else if (sortMode === "CLOSING_SOON") {
+      copy.sort(
+        (a, b) =>
+          new Date(a.resolutionTime).getTime() - new Date(b.resolutionTime).getTime()
+      );
+    } else {
+      copy.sort((a, b) => {
+        if (a.category === "COMMUNITY" && b.category !== "COMMUNITY") return -1;
+        if (b.category === "COMMUNITY" && a.category !== "COMMUNITY") return 1;
+        return b.volumeUsd - a.volumeUsd;
+      });
+    }
+    return copy;
+  }, [markets, activeTab, searchQuery, sortMode]);
+
+  const handleDelistCommunity = async (id: string) => {
+    try {
+      const res = await authedPost<{ refundedUsd?: number }>(
+        `/api/v2/community/${id}/delist`,
+        {}
+      );
+      if (!res.ok) throw new Error(res.error || "Could not delist market");
+      await fetchCatalog();
+      showToast(
+        "ok",
+        `Delisted ${id} & refunded $${Number(res.refundedUsd || 0).toFixed(2)} LP bond!`
+      );
+    } catch (err) {
+      showToast("err", (err as Error).message);
+    }
+  };
 
   const parsedCollateral = Number(collateralInput);
   const collateralError =
@@ -272,26 +321,37 @@ export function NewMarketsSection() {
   const categoryBadge = (cat: CatalogMarketCategory) => {
     if (cat === "IPO") return { variant: "ivory" as const, label: "IPO" };
     if (cat === "HACKATHON") return { variant: "yes" as const, label: "HACKATHON" };
+    if (cat === "MACRO") return { variant: "default" as const, label: "MACRO" };
+    if (cat === "EQUITIES") return { variant: "ivory" as const, label: "EQUITIES" };
+    if (cat === "COMMUNITY") return { variant: "volt" as const, label: "COMMUNITY" };
     return { variant: "volt" as const, label: "ZERO-LIQ CATALYST" };
   };
 
   return (
     <section
-      aria-label="Event, IPO, Hackathon, and Max-Loss Catalyst Markets"
+      aria-label="Event, IPO, Macro, Equities, Hackathon, and Community Markets"
       className="space-y-6 pt-8 border-t border-[var(--border-hairline)]"
     >
-      {/* Header & Category Tabs */}
+      {/* Header & + Create Market CTA */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            ZERO-LIQUIDATION · 24H DISPUTE &amp; 100% INVALID REFUND
+            ZERO-LIQUIDATION · 24H DISPUTE &amp; VERIFIED ORACLE LISTING
           </div>
           <h2 className="text-[clamp(1.5rem,2.6vw,2rem)] font-medium leading-[1.15] tracking-[-0.03em]">
-            <span className="text-[var(--text-primary)]">IPO, Hackathon &amp; Catalyst Markets. </span>
+            <span className="text-[var(--text-primary)]">IPO, Macro, Equities &amp; Community Markets. </span>
             <span className="text-[var(--text-secondary)]">Explicit oracle rules.</span>
           </h2>
         </div>
 
+        <Button variant="volt" size="md" onClick={() => setCreateOpen(true)} className="self-start lg:self-auto shrink-0">
+          <Plus className="h-4 w-4" strokeWidth={2} />
+          Create Market / Perp
+        </Button>
+      </div>
+
+      {/* Category Pills + Search + Sort Bar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs<FilterTab>
           ariaLabel="Filter event markets by category"
           size="sm"
@@ -301,37 +361,41 @@ export function NewMarketsSection() {
             {
               value: "ALL",
               label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5" strokeWidth={1.6} /> All
+                <span className="inline-flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" strokeWidth={1.6} /> All ({markets.length})
                 </span>
               ),
             },
-            {
-              value: "IPO",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5" strokeWidth={1.6} /> IPO Markets
-                </span>
-              ),
-            },
-            {
-              value: "HACKATHON",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <Trophy className="h-3.5 w-3.5" strokeWidth={1.6} /> Hackathon
-                </span>
-              ),
-            },
-            {
-              value: "CATALYST",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  <Zap className="h-3.5 w-3.5" strokeWidth={1.6} /> Max-Loss Catalysts
-                </span>
-              ),
-            },
+            { value: "IPO", label: "IPO" },
+            { value: "CATALYST", label: "Catalysts" },
+            { value: "MACRO", label: "Macro" },
+            { value: "EQUITIES", label: "Equities" },
+            { value: "HACKATHON", label: "Hackathon" },
+            { value: "COMMUNITY", label: "Community" },
           ]}
         />
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="w-full sm:w-56">
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search ticker or event..."
+              prefix={<Search className="h-3.5 w-3.5" strokeWidth={1.6} />}
+              aria-label="Search markets"
+            />
+          </div>
+          <select
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            aria-label="Sort markets"
+            className="h-[42px] rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--text-primary)]"
+          >
+            <option value="TRENDING">Sort: Trending</option>
+            <option value="LIQUIDITY">Sort: Highest Liquidity</option>
+            <option value="CLOSING_SOON">Sort: Closing Soon</option>
+          </select>
+        </div>
       </div>
 
       {/* Market Cards Grid */}
@@ -388,11 +452,27 @@ export function NewMarketsSection() {
                       </Badge>
                     )}
                     {market.maxLossCapped && <Badge variant="default">Max Loss = Collateral</Badge>}
+                    {market.communityMeta && (
+                      <Badge variant="volt">
+                        LP ${market.communityMeta.seededLiquidityUsd.toFixed(0)} · Auto-Sunset {market.communityMeta.sunsetAfterHours}h
+                      </Badge>
+                    )}
                     <Badge variant="default">
                       <Scale className="h-3 w-3" strokeWidth={1.6} />
                       {market.disputeWindowHours}h Dispute
                     </Badge>
                   </div>
+
+                  {market.communityMeta && activeWallet === market.communityMeta.creatorWallet && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDelistCommunity(market.id)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--no-color)] hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delist &amp; Reclaim ${market.communityMeta.seededLiquidityUsd.toFixed(0)} LP
+                    </button>
+                  )}
 
                   {/* Historical Catalyst Reactions (Earnings / Protocol Events) */}
                   {market.catalystMeta?.historicalReactions && (
@@ -913,6 +993,13 @@ export function NewMarketsSection() {
           </div>
         </Card>
       )}
+
+      <CreateCommunityMarketModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        defaultProductType="PREDICTION"
+        onCreated={() => void fetchCatalog()}
+      />
 
       <PnlFlexModal
         open={Boolean(flexData)}

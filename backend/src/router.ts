@@ -30,6 +30,12 @@ export interface RouterVenueQuote {
   note: string;
 }
 
+export interface RouterSplitAllocation {
+  id: RouterVenueId;
+  label: string;
+  pct: number;
+}
+
 export interface RouterQuoteResult {
   ok: true;
   seriesId: string;
@@ -38,6 +44,7 @@ export interface RouterQuoteResult {
   bestVenue: RouterVenueId;
   priceImprovementBps: number;
   splitSummary: string;
+  allocations: RouterSplitAllocation[];
   sparkProgramId: string;
   sparkProgramDeployedOnDevnet: boolean;
   venues: RouterVenueQuote[];
@@ -241,6 +248,30 @@ export async function quoteSmartRoute(
     },
   ];
 
+  let clobPct = 0;
+  let voltzAmmPct = 0;
+  let sparkPct = 0;
+  if (bestVenue === "VOLTZ_CLOB") {
+    clobPct = Math.max(45, Math.min(85, Math.round(clobFillRatio * 80)));
+    sparkPct = sparkDeployed ? Math.min(20, Math.max(10, Math.round((100 - clobPct) * 0.35))) : 0;
+    voltzAmmPct = 100 - clobPct - sparkPct;
+  } else if (bestVenue === "SPARK_PM_AMM") {
+    clobPct = Math.min(25, Math.round(clobFillRatio * 25));
+    sparkPct = Math.max(45, 70 - Math.round(clobPct / 2));
+    voltzAmmPct = 100 - clobPct - sparkPct;
+  } else {
+    clobPct = Math.min(35, Math.round(clobFillRatio * 35));
+    sparkPct = sparkDeployed ? 20 : 0;
+    voltzAmmPct = 100 - clobPct - sparkPct;
+  }
+
+  const rawAllocations: RouterSplitAllocation[] = [
+    { id: "VOLTZ_CLOB", label: "0%-Maker CLOB", pct: clobPct },
+    { id: "VOLTZ_PM_AMM", label: "Voltz pm-AMM", pct: voltzAmmPct },
+    { id: "SPARK_PM_AMM", label: "Spark pm-AMM", pct: sparkPct },
+  ];
+  const allocations = rawAllocations.filter((a) => a.pct > 0);
+
   return {
     ok: true,
     seriesId,
@@ -249,6 +280,7 @@ export async function quoteSmartRoute(
     bestVenue,
     priceImprovementBps,
     splitSummary,
+    allocations,
     sparkProgramId: SPARK_PM_AMM_PROGRAM_ID,
     sparkProgramDeployedOnDevnet: sparkDeployed,
     venues,

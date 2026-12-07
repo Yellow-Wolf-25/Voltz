@@ -299,7 +299,13 @@ export interface FullPlatformState {
 // Voltz v2 Feature Types (Catalog Markets, Dispute Info, Commitments, Shield)
 // ============================================================================
 
-export type CatalogMarketCategory = "IPO" | "HACKATHON" | "CATALYST";
+export type CatalogMarketCategory =
+  | "IPO"
+  | "HACKATHON"
+  | "CATALYST"
+  | "MACRO"
+  | "EQUITIES"
+  | "COMMUNITY";
 
 export type CatalogMarketStatus =
   | "OPEN"
@@ -346,6 +352,19 @@ export interface CatalogMarket {
       sampleSize: number;
       recentMovesPct: number[];
     };
+  };
+  communityMeta?: {
+    creatorWallet: string;
+    oracleType: "PYTH_HERMES" | "SOLANA_DEX_TWAP";
+    oracleFeedOrMint: string;
+    referenceSpotUsd: number;
+    strikePriceUsd: number;
+    seededLiquidityUsd: number;
+    minVolumeToKeepUsd: number;
+    sunsetAfterHours: number;
+    createdAtMs: number;
+    lastActivityMs: number;
+    sunsetAtMs: number;
   };
 }
 

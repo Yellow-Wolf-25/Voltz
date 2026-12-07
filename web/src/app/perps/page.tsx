@@ -14,6 +14,7 @@ import { useVolt } from "@/context/VoltContext";
 import { PerpMarketState, PerpPositionState } from "@/lib/types";
 import { PerpShieldPanel } from "@/components/PerpShieldPanel";
 import { PerpAutoExitPanel } from "@/components/PerpAutoExitPanel";
+import { CommunityPerpsPanel } from "@/components/CommunityPerpsPanel";
 import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
@@ -1001,10 +1002,11 @@ function PerpsContent() {
         </div>
       </div>
 
-      {/* Architectural Hairline Divider -> 1-Click Voltz Shield */}
+      {/* Architectural Hairline Divider -> 1-Click Voltz Shield, Odds Auto-Exit & Community Perps */}
       <div className="border-t border-[var(--border-hairline)] pt-6 space-y-6">
         <PerpShieldPanel />
         <PerpAutoExitPanel />
+        <CommunityPerpsPanel />
       </div>
 
       <PnlFlexModal

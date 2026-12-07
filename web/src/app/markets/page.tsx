@@ -52,6 +52,7 @@ interface SmartRouterQuote {
   bestVenue: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM";
   priceImprovementBps: number;
   splitSummary: string;
+  allocations?: Array<{ id: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM"; label: string; pct: number }>;
   sparkProgramId: string;
   sparkProgramDeployedOnDevnet: boolean;
   venues: RouterVenueQuote[];
@@ -1174,7 +1175,54 @@ function MarketsContent() {
               </button>
 
               {routeOpen && (
-                <div className="border-t border-[var(--border-hairline)] px-3 py-2.5 space-y-2 text-[11px] tabular-nums">
+                <div className="border-t border-[var(--border-hairline)] px-3 py-2.5 space-y-2.5 text-[11px] tabular-nums">
+                  {/* Jupiter-Style Segmented Split-Route Visualizer */}
+                  {(() => {
+                    const allocs =
+                      activeRouteQuote.allocations && activeRouteQuote.allocations.length > 0
+                        ? activeRouteQuote.allocations
+                        : [
+                            { id: "VOLTZ_CLOB" as const, label: "0%-Maker CLOB", pct: 45 },
+                            { id: "VOLTZ_PM_AMM" as const, label: "Voltz pm-AMM", pct: 35 },
+                            { id: "SPARK_PM_AMM" as const, label: "Spark pm-AMM", pct: 20 },
+                          ];
+                    const colorMap = {
+                      VOLTZ_CLOB: "#E8FF00",
+                      VOLTZ_PM_AMM: "#34D399",
+                      SPARK_PM_AMM: "#818CF8",
+                    };
+                    return (
+                      <div className="space-y-1.5 rounded-md bg-[var(--bg-surface)]/80 p-2 border border-[var(--border-hairline)]">
+                        <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                          <span>Multi-Venue Split Route</span>
+                          <span className="font-mono text-[var(--text-primary)]">
+                            USDC → Best Net Shares
+                          </span>
+                        </div>
+                        <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                          {allocs.map((a) => (
+                            <div
+                              key={a.id}
+                              style={{ width: `${a.pct}%`, backgroundColor: colorMap[a.id] }}
+                              title={`${a.label}: ${a.pct}%`}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-[var(--text-secondary)]">
+                          {allocs.map((a) => (
+                            <span key={a.id} className="inline-flex items-center gap-1">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: colorMap[a.id] }}
+                              />
+                              {a.label} {a.pct}%
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <div className="space-y-1.5">
                     {activeRouteQuote.venues.map((v) => (
                       <div
