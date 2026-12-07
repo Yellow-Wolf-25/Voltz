@@ -73,12 +73,12 @@ const FALLBACK_EVENT_CANDIDATES: CandidateMarket[] = [
     pool: "EVENTS",
   },
   {
-    marketId: "HACK-SOL-SUBMISSIONS",
-    title: "Solana Perps & Prediction Hackathon total submissions > 120?",
-    shortTag: "HACKATHON",
-    assetOrGroup: "HACK-SUB",
-    yesProb: 0.68,
-    noProb: 0.32,
+    marketId: "MACRO-FED-RATE",
+    title: "FOMC next meeting cuts target rate by >= 25 bps?",
+    shortTag: "MACRO · FOMC",
+    assetOrGroup: "FOMC",
+    yesProb: 0.58,
+    noProb: 0.42,
     pool: "EVENTS",
   },
   {
@@ -403,7 +403,7 @@ export function ComboTicketPanel() {
               Voltz Combo Builder (2–3 Legs)
             </span>
           }
-          subtitle="Combine 2 or 3 uncorrelated crypto rounds, IPO, Hackathon, or Catalyst outcomes for compounded payout multipliers—with max loss strictly capped at your stake."
+          subtitle="Combine 2 or 3 uncorrelated crypto rounds, IPO, Macro, Equities, or Catalyst outcomes for compounded payout multipliers—with max loss strictly capped at your stake."
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="volt" dot>

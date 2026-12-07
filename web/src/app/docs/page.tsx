@@ -334,7 +334,7 @@ export default function DocsPage() {
             </div>
           </Card>
 
-          {/* Section 7: IPO, Hackathon, Max-Loss Catalysts & 1-Click Voltz Shield */}
+          {/* Section 7: IPO, Macro, Equities, Max-Loss Catalysts & 1-Click Voltz Shield */}
           <Card id="v2-markets-shield" padding="lg" className="scroll-mt-24 space-y-5">
             <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
               07 · Structured Event Markets &amp; Hedging
@@ -349,10 +349,10 @@ export default function DocsPage() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
                 <div className="text-sm font-medium text-[var(--text-primary)]">
-                  IPO, Hackathon &amp; Zero-Liq Catalyst Markets
+                  IPO, Macro, Equities &amp; Zero-Liq Catalyst Markets
                 </div>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Trade IPO debut valuation/close brackets, Solana Hackathon milestones, and earnings catalyst moves (NVDA, TSLA, SOL) with <strong className="font-medium text-[var(--text-primary)]">zero mid-event liquidation</strong> and <strong className="font-medium text-[var(--text-primary)]">max loss strictly capped at posted USDC collateral</strong>.
+                  Trade IPO debut valuation/close brackets, FOMC/CPI macro events, and earnings catalyst moves (NVDA, TSLA, AAPL, SOL) with <strong className="font-medium text-[var(--text-primary)]">zero mid-event liquidation</strong> and <strong className="font-medium text-[var(--text-primary)]">max loss strictly capped at posted USDC collateral</strong>.
                 </p>
                 <ul className="space-y-1.5 pt-1 text-xs text-[var(--text-secondary)]">
                   <li className="flex items-start gap-2">

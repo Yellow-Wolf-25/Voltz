@@ -55,20 +55,20 @@ const FALLBACK_CATALOG_MARKETS: CatalogMarket[] = [
     autoSettleCurrency: "USDC",
   },
   {
-    id: "HACK-SOL-SUBMISSIONS",
-    category: "HACKATHON",
-    title: "Solana Perps & Prediction Hackathon total submissions > 120?",
+    id: "MACRO-FED-RATE",
+    category: "MACRO",
+    title: "FOMC next meeting cuts target rate by >= 25 bps?",
     subtitle:
-      "Resolves YES if the official final count of eligible submitted projects on the hackathon portal exceeds 120.",
-    ticker: "HACK-SUB",
-    yesPrice: 0.68,
-    noPrice: 0.32,
-    volumeUsd: 142_800,
-    liquidityUsd: 64_000,
+      "Resolves YES if the Federal Open Market Committee lowers the federal funds target range by 25 bps or more at its next scheduled decision.",
+    ticker: "FOMC",
+    yesPrice: 0.58,
+    noPrice: 0.42,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
-      "Official Solana Perps & Prediction Markets Hackathon organizer final submission tally announcement",
-    resolutionTime: "2026-12-20T18:00:00Z",
+      "Federal Reserve Board official FOMC implementation note and target range statement",
+    resolutionTime: "2026-12-18T19:00:00Z",
     disputeWindowHours: 24,
     invalidRefundRule:
       "100% net collateral refund in USDC if the primary resolution source is unavailable for >48h or the event is postponed >30 days.",
@@ -120,38 +120,6 @@ function formatUtcDate(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-function tileGradientStyle(market: CatalogMarket): React.CSSProperties {
-  const ticker = market.ticker.toUpperCase();
-  if (ticker.includes("NVDA")) {
-    return {
-      background:
-        "radial-gradient(120% 90% at 100% 0%, rgba(52, 211, 153, 0.16) 0%, rgba(17, 17, 19, 0.96) 62%)",
-    };
-  }
-  if (ticker.includes("TSLA")) {
-    return {
-      background:
-        "radial-gradient(120% 90% at 100% 0%, rgba(248, 113, 113, 0.15) 0%, rgba(17, 17, 19, 0.96) 62%)",
-    };
-  }
-  if (ticker.includes("SOL") || market.category === "HACKATHON") {
-    return {
-      background:
-        "radial-gradient(120% 90% at 100% 0%, rgba(232, 255, 0, 0.12) 0%, rgba(17, 17, 19, 0.96) 62%)",
-    };
-  }
-  if (market.category === "IPO") {
-    return {
-      background:
-        "radial-gradient(120% 90% at 100% 0%, rgba(129, 140, 248, 0.16) 0%, rgba(17, 17, 19, 0.96) 62%)",
-    };
-  }
-  return {
-    background:
-      "radial-gradient(120% 90% at 100% 0%, rgba(156, 175, 136, 0.14) 0%, rgba(17, 17, 19, 0.96) 62%)",
-  };
 }
 
 function buildCatalogProbSeries(market: CatalogMarket): number[] {
@@ -320,7 +288,7 @@ export function NewMarketsSection() {
 
   const categoryBadge = (cat: CatalogMarketCategory) => {
     if (cat === "IPO") return { variant: "ivory" as const, label: "IPO" };
-    if (cat === "HACKATHON") return { variant: "yes" as const, label: "HACKATHON" };
+    if (cat === "CRYPTO") return { variant: "yes" as const, label: "CRYPTO" };
     if (cat === "MACRO") return { variant: "default" as const, label: "MACRO" };
     if (cat === "EQUITIES") return { variant: "ivory" as const, label: "EQUITIES" };
     if (cat === "COMMUNITY") return { variant: "volt" as const, label: "COMMUNITY" };
@@ -329,7 +297,7 @@ export function NewMarketsSection() {
 
   return (
     <section
-      aria-label="Event, IPO, Macro, Equities, Hackathon, and Community Markets"
+      aria-label="Event, IPO, Macro, Equities, Crypto, and Community Markets"
       className="space-y-6 pt-8 border-t border-[var(--border-hairline)]"
     >
       {/* Header & + Create Market CTA */}
@@ -370,7 +338,7 @@ export function NewMarketsSection() {
             { value: "CATALYST", label: "Catalysts" },
             { value: "MACRO", label: "Macro" },
             { value: "EQUITIES", label: "Equities" },
-            { value: "HACKATHON", label: "Hackathon" },
+            { value: "CRYPTO", label: "Crypto" },
             { value: "COMMUNITY", label: "Community" },
           ]}
         />
@@ -418,7 +386,6 @@ export function NewMarketsSection() {
                 key={market.id}
                 padding="md"
                 interactive
-                style={tileGradientStyle(market)}
                 className="flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">

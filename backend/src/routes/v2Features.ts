@@ -265,7 +265,7 @@ function createSeededCommitmentBatches(): Map<string, StoredBatchRecord> {
     pruneRawOrders: true,
     seedMatches: [
       { matchId: "M-0018-001", marketId: "ETH-1H", side: "NO", price: 0.49, sizeUsd: 1750, offsetMs: 210_000 },
-      { matchId: "M-0018-002", marketId: "HACK-SOL-SUBMISSIONS", side: "YES", price: 0.68, sizeUsd: 920, offsetMs: 1_450_000 },
+      { matchId: "M-0018-002", marketId: "MACRO-FED-RATE", side: "YES", price: 0.58, sizeUsd: 920, offsetMs: 1_450_000 },
       { matchId: "M-0018-003", marketId: "CAT-TSLA-EARNINGS", side: "NO", price: 0.49, sizeUsd: 2150, offsetMs: 3_600_000 },
       { matchId: "M-0018-004", marketId: "SOL-5M", side: "YES", price: 0.52, sizeUsd: 680, offsetMs: 5_800_000 },
     ],
@@ -339,7 +339,7 @@ export function createV2FeaturesRouter(
   const communityManager = registerCommunityRoutes(router, engine);
 
   // --------------------------------------------------------------------------
-  // 1. Markets Catalog (IPO, Hackathon, Zero-Liquidation Catalyst) — Public GET
+  // 1. Markets Catalog (IPO, Macro, Equities, Crypto, Catalyst & Community) — Public GET
   // --------------------------------------------------------------------------
   router.get("/markets", (req: Request, res: Response) => {
     const category =
@@ -348,7 +348,7 @@ export function createV2FeaturesRouter(
     res.json({
       ok: true,
       count: markets.length,
-      categories: ["IPO", "HACKATHON", "CATALYST", "MACRO", "EQUITIES", "COMMUNITY"],
+      categories: ["IPO", "CATALYST", "MACRO", "EQUITIES", "CRYPTO", "COMMUNITY"],
       markets,
     });
   });

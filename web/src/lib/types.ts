@@ -301,10 +301,10 @@ export interface FullPlatformState {
 
 export type CatalogMarketCategory =
   | "IPO"
-  | "HACKATHON"
   | "CATALYST"
   | "MACRO"
   | "EQUITIES"
+  | "CRYPTO"
   | "COMMUNITY";
 
 export type CatalogMarketStatus =
@@ -335,10 +335,6 @@ export interface CatalogMarket {
     company: string;
     metricType: "VALUATION_BRACKET" | "LISTING_DATE" | "DAY1_CLOSE";
     targetThreshold: string;
-  };
-  hackathonMeta?: {
-    eventName: string;
-    metricType: "SUBMISSIONS" | "TRACK_WINNER" | "PRIZE_POOL" | "MECHANISM";
   };
   catalystMeta?: {
     underlyingTicker: string;

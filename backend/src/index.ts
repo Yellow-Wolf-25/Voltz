@@ -442,7 +442,7 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
     }
   });
 
-  // v2 Features: IPO/Hackathon/Catalyst Catalog, Dispute/Refund, 2h Match Verifier, Voltz Shield
+  // v2 Features: IPO/Macro/Equities/Catalyst Catalog, Dispute/Refund, 2h Match Verifier, Voltz Shield
   app.use("/api/v2", createV2FeaturesRouter(engine, onMutate));
 
   // Admin Emergency Kill Switch (`P3`)

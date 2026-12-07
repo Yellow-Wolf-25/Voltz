@@ -1269,6 +1269,8 @@ async function runAcceptanceSuite() {
   {
     const baseCatalog = getCatalogMarkets();
     assert.ok(baseCatalog.length >= 18, `Expected >= 18 curated markets, got ${baseCatalog.length}`);
+    assert.ok(!baseCatalog.some((m) => (m.category as string) === "HACKATHON"), "Zero HACKATHON markets should remain");
+    assert.ok(baseCatalog.some((m) => m.category === "CRYPTO"), "CRYPTO markets must exist");
     assert.ok(baseCatalog.some((m) => m.category === "MACRO"), "MACRO markets must exist");
     assert.ok(baseCatalog.some((m) => m.category === "EQUITIES"), "EQUITIES markets must exist");
     assert.ok(baseCatalog.every((m) => m.volumeUsd === 0), "Curated catalog must start with $0 fake volume");

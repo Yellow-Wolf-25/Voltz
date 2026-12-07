@@ -1,9 +1,9 @@
 export type CatalogMarketCategory =
   | "IPO"
-  | "HACKATHON"
   | "CATALYST"
   | "MACRO"
   | "EQUITIES"
+  | "CRYPTO"
   | "COMMUNITY";
 
 export type CatalogMarketStatus =
@@ -41,10 +41,6 @@ export interface CatalogMarket {
     company: string;
     metricType: "VALUATION_BRACKET" | "LISTING_DATE" | "DAY1_CLOSE";
     targetThreshold: string;
-  };
-  hackathonMeta?: {
-    eventName: string;
-    metricType: "SUBMISSIONS" | "TRACK_WINNER" | "PRIZE_POOL" | "MECHANISM";
   };
   catalystMeta?: {
     underlyingTicker: string;
@@ -202,107 +198,87 @@ export const CATALOG_MARKETS: readonly CatalogMarket[] = Object.freeze([
   },
 
   // =========================================================================
-  // HACKATHON MARKETS
+  // CRYPTO MILESTONE & EQUITY EARNINGS MARKETS
   // =========================================================================
   {
-    id: "HACK-SOL-SUBMISSIONS",
-    category: "HACKATHON",
-    title: "Solana Perps & Prediction Hackathon total submissions > 120?",
+    id: "CRYPTO-SOL-250",
+    category: "CRYPTO",
+    title: "Solana (SOL/USD) Pyth 5-tick TWAP reaches $250 before Q1 close?",
     subtitle:
-      "Resolves YES if the official final count of eligible submitted projects on the hackathon portal exceeds 120.",
-    ticker: "HACK-SUB",
-    yesPrice: 0.68,
-    noPrice: 0.32,
-    volumeUsd: 0,
-    liquidityUsd: 0,
-    status: "OPEN",
-    resolutionSource:
-      "Official Solana Perps & Prediction Markets Hackathon organizer final submission tally announcement",
-    resolutionTime: "2026-12-20T18:00:00Z",
-    disputeWindowHours: 24,
-    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
-    zeroLiquidation: true,
-    maxLossCapped: true,
-    autoSettleCurrency: "USDC",
-    hackathonMeta: {
-      eventName: "Solana Perps & Prediction Markets Hackathon",
-      metricType: "SUBMISSIONS",
-    },
-  },
-  {
-    id: "HACK-SOL-WINNER-CAT",
-    category: "HACKATHON",
-    title: "Hybrid Perps + Prediction track wins Grand Prize?",
-    subtitle:
-      "Resolves YES if the overall 1st-place Grand Prize winner combines perpetuals and prediction markets in one protocol.",
-    ticker: "HACK-CAT",
-    yesPrice: 0.59,
-    noPrice: 0.41,
-    volumeUsd: 0,
-    liquidityUsd: 0,
-    status: "OPEN",
-    resolutionSource:
-      "Official hackathon judging panel winners publication and signed organizer results post",
-    resolutionTime: "2026-12-22T20:00:00Z",
-    disputeWindowHours: 24,
-    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
-    zeroLiquidation: true,
-    maxLossCapped: true,
-    autoSettleCurrency: "USDC",
-    hackathonMeta: {
-      eventName: "Solana Perps & Prediction Markets Hackathon",
-      metricType: "TRACK_WINNER",
-    },
-  },
-  {
-    id: "HACK-SOL-PRIZE-POOL",
-    category: "HACKATHON",
-    title: "Total hackathon prize & grant pool exceeds $250,000?",
-    subtitle:
-      "Resolves YES if total announced cash prizes plus ecosystem follow-on grants for the event exceed $250,000 USD.",
-    ticker: "HACK-PRIZE",
+      "Resolves YES if the verified Pyth SOL/USD 5-tick TWAP prints >= $250.00 at any hourly checkpoint prior to Q1 close.",
+    ticker: "SOL",
     yesPrice: 0.54,
     noPrice: 0.46,
     volumeUsd: 0,
     liquidityUsd: 0,
     status: "OPEN",
-    resolutionSource:
-      "Official hackathon sponsor & prize pool breakdown published by event organizers",
-    resolutionTime: "2026-12-22T20:00:00Z",
+    resolutionSource: "Pyth Network SOL/USD verified price feed (5-tick TWAP)",
+    resolutionTime: "2027-03-31T23:59:00Z",
     disputeWindowHours: 24,
     invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
     zeroLiquidation: true,
     maxLossCapped: true,
     autoSettleCurrency: "USDC",
-    hackathonMeta: {
-      eventName: "Solana Perps & Prediction Markets Hackathon",
-      metricType: "PRIZE_POOL",
-    },
   },
   {
-    id: "HACK-SOL-MECHANISM",
-    category: "HACKATHON",
-    title: "Top-judged mechanism uses verifiable offchain CLOB + pm-AMM?",
+    id: "CRYPTO-BTC-120K",
+    category: "CRYPTO",
+    title: "Bitcoin (BTC/USD) Pyth 5-tick TWAP breaks $120,000 before Q1 close?",
     subtitle:
-      "Resolves YES if the Best Technical Architecture / Grand Prize winner implements hybrid CLOB + dynamic pm-AMM with cryptographic match commitments.",
-    ticker: "HACK-MECH",
-    yesPrice: 0.64,
-    noPrice: 0.36,
+      "Resolves YES if the verified Pyth BTC/USD 5-tick TWAP prints >= $120,000.00 prior to Q1 close.",
+    ticker: "BTC",
+    yesPrice: 0.48,
+    noPrice: 0.52,
     volumeUsd: 0,
     liquidityUsd: 0,
     status: "OPEN",
-    resolutionSource:
-      "Official hackathon winners announcement and verified public repository architecture of the winning submission",
-    resolutionTime: "2026-12-22T20:00:00Z",
+    resolutionSource: "Pyth Network BTC/USD verified price feed (5-tick TWAP)",
+    resolutionTime: "2027-03-31T23:59:00Z",
     disputeWindowHours: 24,
     invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
     zeroLiquidation: true,
     maxLossCapped: true,
     autoSettleCurrency: "USDC",
-    hackathonMeta: {
-      eventName: "Solana Perps & Prediction Markets Hackathon",
-      metricType: "MECHANISM",
-    },
+  },
+  {
+    id: "CRYPTO-ETH-4500",
+    category: "CRYPTO",
+    title: "Ethereum (ETH/USD) Pyth 5-tick TWAP closes above $4,500?",
+    subtitle:
+      "Resolves YES if the verified Pyth ETH/USD 5-tick TWAP prints >= $4,500.00 prior to Q1 close.",
+    ticker: "ETH",
+    yesPrice: 0.43,
+    noPrice: 0.57,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Network ETH/USD verified price feed (5-tick TWAP)",
+    resolutionTime: "2027-03-31T23:59:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "EQ-AMZN-AWS",
+    category: "EQUITIES",
+    title: "AMZN post-earnings 24h close exceeds +5.0% on AWS AI expansion?",
+    subtitle:
+      "Zero-liquidation equity earnings contract backed by Pyth AMZN/USD oracle & NASDAQ official closing print.",
+    ticker: "AMZN",
+    yesPrice: 0.53,
+    noPrice: 0.47,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Equity AMZN/USD feed & NASDAQ official closing print",
+    resolutionTime: "2027-02-06T21:05:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: STANDARD_INVALID_REFUND_RULE,
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
   },
 
   // =========================================================================
@@ -614,10 +590,10 @@ function withLiveVolume(m: CatalogMarket): CatalogMarket {
 
 const VALID_CATEGORIES = new Set<CatalogMarketCategory>([
   "IPO",
-  "HACKATHON",
   "CATALYST",
   "MACRO",
   "EQUITIES",
+  "CRYPTO",
   "COMMUNITY",
 ]);
 

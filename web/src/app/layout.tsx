@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Voltz — Event Prediction Markets & Crypto Perps on Solana",
   description:
-    "Zero-liquidation IPO, Hackathon & Catalyst prediction markets, 5m/15m/1h crypto rounds, and up to 50x Perpetuals on Solana under one unified share-accounted vault.",
+    "Zero-liquidation IPO, Macro, Equities & Catalyst prediction markets, 5m/15m/1h crypto rounds, and up to 50x Perpetuals on Solana under one unified share-accounted vault.",
   manifest: "/manifest.json",
 };
 
