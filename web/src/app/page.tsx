@@ -104,12 +104,12 @@ const PILLARS: Array<{
     num: "02",
     title: "1-Click Voltz Shield",
     summary:
-      "Open a leveraged perpetual and an opposite short-window prediction hedge in one atomic transaction—with automatic leg-2 rollback.",
-    metric: "Atomic 2-Leg Protection",
+      "Open a leveraged perpetual and an opposite short-window prediction hedge in one atomic click—so sudden flash wicks pay out USDC automatically to cushion your trade.",
+    metric: "Atomic Wick Protection",
     bullets: [
-      "LONG perps automatically pair with a short-window NO downside shield.",
-      "Sudden flash wicks pay out USDC automatically while keeping perp upside open.",
-      "Pre-flight margin check + atomic rollback preserves $0.000000 vault drift.",
+      "LONG perps automatically pair with a 1x NO downside shield (SHORT pairs with YES).",
+      "If a sudden flash wick hits your direction, the shield pays out USDC automatically while keeping your perp upside open.",
+      "Pre-flight margin check + automatic leg-2 rollback guarantees all-or-nothing execution.",
     ],
   },
   {
@@ -128,13 +128,13 @@ const PILLARS: Array<{
   {
     key: "SUBACCOUNT",
     num: "04",
-    title: "Personal Seed-Derived Sub-Accounts",
+    title: "Cross-Device Accounts & Tokenized Assets",
     summary:
-      "Sign in with Google, Email, or any Solana wallet and fund one deterministic Solana Devnet address with USDC, SOL, or tokenized stocks.",
+      "Sign in with Google, Email, or any Solana wallet to access one unified portfolio funded with USDC, SOL, or tokenized stocks (NVDAx, TSLAx, AAPLx).",
     metric: "Cross-Device Sync · SPL + SOL",
     bullets: [
-      "Same Google/Email or Solana wallet restores your exact portfolio on every device.",
-      "Native support for Devnet USDC, SOL, and tokenized equities (NVDAx, TSLAx, AAPLx).",
+      "Same Google, Email, or Solana wallet restores your exact portfolio and history on every device.",
+      "Native support for USDC, SOL, and tokenized equities (NVDAx, TSLAx, AAPLx) as margin.",
       "Double-entry conserved accounting continuously verified at $0.000000 drift.",
     ],
   },
@@ -142,9 +142,6 @@ const PILLARS: Array<{
 
 export default function HomePage() {
   const { state } = useVolt();
-
-  // Cursor-tracking neon-yellow spotlight coordinates
-  const [spot, setSpot] = useState<{ x: number; y: number }>({ x: 52, y: 24 });
 
   // Interactive Orderbook Simulator state
   const [simKey, setSimKey] = useState<SimMarketKey>("SOL-15M");
@@ -159,8 +156,8 @@ export default function HomePage() {
   const [apyStrategy, setApyStrategy] = useState<ApyStrategyKey>("DELTA_NEUTRAL");
   const [apyHoverIdx, setApyHoverIdx] = useState<number | null>(null);
 
-  // Interactive 4-pillar architecture selector
-  const [activePillar, setActivePillar] = useState<PillarKey>("CLOB_PMAMM");
+  // Interactive 4-pillar architecture selector (defaults to Voltz Shield)
+  const [activePillar, setActivePillar] = useState<PillarKey>("SHIELD");
 
   // Interactive "For Every Side of the Market" ticker switcher
   const [activePair, setActivePair] = useState<PairKey>("SOL");
@@ -330,16 +327,16 @@ export default function HomePage() {
     NVDAX: {
       label: "NVDAx / USDC",
       price: "$138.50",
-      spread: "Zero-Liq Catalyst + Hold-to-Earn",
+      spread: `~${(10.8 + liveLpApr).toFixed(1)}% Est. APY · Delta-Neutral`,
       venue: "Tokenized Stock SPL Custody",
-      href: "/markets?m=CAT-NVDA-EARNINGS",
+      href: "/vault#earn-stocks",
     },
     TSLAX: {
       label: "TSLAx / USDC",
       price: "$342.00",
-      spread: "Zero-Liq Catalyst + Hold-to-Earn",
+      spread: `~${(12.6 + liveLpApr).toFixed(1)}% Est. APY · Delta-Neutral`,
       venue: "Tokenized Stock SPL Custody",
-      href: "/vault",
+      href: "/vault#earn-stocks",
     },
     FOMC: {
       label: "FOMC Rate Cut",
@@ -354,24 +351,7 @@ export default function HomePage() {
   const currentPair = pairDetails[activePair];
 
   return (
-    <div
-      className="volt-spotlight-shell"
-      style={
-        {
-          "--spot-x": `${spot.x}%`,
-          "--spot-y": `${spot.y}%`,
-        } as React.CSSProperties
-      }
-      onPointerMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          setSpot({
-            x: Math.round(((e.clientX - rect.left) / rect.width) * 100),
-            y: Math.round(((e.clientY - rect.top) / rect.height) * 100),
-          });
-        }
-      }}
-    >
+    <div>
       {/* SECTION 1: HERO + INTERACTIVE LIVE BROWSER ORDERBOOK */}
       <section className="volt-neon-grid border-b border-[var(--border-hairline)]">
         <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-12">
@@ -803,6 +783,46 @@ export default function HomePage() {
                 scales directly with on-chain trading fees; crypto funding rates update live from
                 Voltz perpetual markets.
               </p>
+
+              {/* Tokenized Stock Vault Approximate APYs + Small How-They-Earn Note */}
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/70 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                    Tokenized Stock Hold-to-Earn APYs (Approx.)
+                  </span>
+                  <Link
+                    href="/vault#earn-stocks"
+                    className="text-[11px] font-medium text-[var(--volt-text-accent)] hover:underline"
+                  >
+                    Open Stock Vaults →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                  {[
+                    { sym: "NVDAx", name: "NVIDIA", base: 10.8 },
+                    { sym: "TSLAx", name: "Tesla", base: 12.6 },
+                    { sym: "AAPLx", name: "Apple", base: 6.4 },
+                  ].map((s) => (
+                    <div
+                      key={s.sym}
+                      className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2"
+                    >
+                      <div className="text-[11px] font-semibold text-[var(--text-primary)]">
+                        {s.sym}
+                      </div>
+                      <div className="text-sm font-bold text-[var(--yes-color)]">
+                        ~{(s.base + liveLpApr).toFixed(1)}%
+                      </div>
+                      <div className="text-[10px] font-sans text-[var(--text-muted)]">
+                        {s.name}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  <strong className="text-[var(--text-secondary)]">How stocks earn:</strong> Each vault pairs 1x spot tokenized stock with a 1x short perpetual (delta-neutral), canceling price swings to capture ~4.3% USD base carry + perp funding paid by leveraged longs + realized trading fees.
+                </p>
+              </div>
             </Card>
           </div>
         </div>

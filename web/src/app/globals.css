@@ -108,12 +108,22 @@ html {
 
 body {
   background-color: var(--bg-page);
+  background-image:
+    radial-gradient(960px 520px at 50% -60px, rgba(232, 255, 0, 0.14), rgba(232, 255, 0, 0.04) 44%, transparent 74%),
+    radial-gradient(640px 420px at 88% 18%, rgba(232, 255, 0, 0.06), transparent 68%);
+  background-repeat: no-repeat;
   color: var(--text-primary);
   font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
     color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   overflow-x: clip;
+}
+
+[data-theme="light"] body {
+  background-image:
+    radial-gradient(960px 520px at 50% -60px, rgba(232, 255, 0, 0.32), rgba(232, 255, 0, 0.1) 46%, transparent 74%),
+    radial-gradient(640px 420px at 88% 18%, rgba(232, 255, 0, 0.14), transparent 68%);
 }
 
 /* Accessible keyboard focus ring across dark & light modes */
@@ -165,34 +175,6 @@ body {
 [data-theme="light"] .volt-neon-grid {
   background-image: linear-gradient(to right, rgba(10, 10, 11, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(10, 10, 11, 0.05) 1px, transparent 1px);
-}
-
-.volt-spotlight-shell {
-  position: relative;
-  overflow: hidden;
-}
-
-.volt-spotlight-shell::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    520px circle at var(--spot-x, 50%) var(--spot-y, 28%),
-    rgba(232, 255, 0, 0.14),
-    rgba(232, 255, 0, 0.03) 42%,
-    transparent 70%
-  );
-  transition: opacity 200ms ease;
-}
-
-[data-theme="light"] .volt-spotlight-shell::before {
-  background: radial-gradient(
-    520px circle at var(--spot-x, 50%) var(--spot-y, 28%),
-    rgba(232, 255, 0, 0.34),
-    rgba(232, 255, 0, 0.08) 44%,
-    transparent 70%
-  );
 }
 
 .tabular-nums {

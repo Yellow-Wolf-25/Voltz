@@ -159,6 +159,10 @@ export function StockEarnVaultsPanel() {
           }
         />
 
+        <p className="text-[11px] leading-relaxed text-[var(--text-muted)] -mt-2">
+          <strong className="text-[var(--text-secondary)]">How stocks earn:</strong> 1x spot tokenized equity + 1x short perpetual offsets price moves (delta-neutral) to collect ~4.3% USD base carry + perp funding from leveraged longs + realized trading fees.
+        </p>
+
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filtered.map((v) => (
             <div
