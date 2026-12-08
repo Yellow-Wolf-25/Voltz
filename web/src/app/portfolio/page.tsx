@@ -10,7 +10,6 @@ import {
   Copy,
   Gift,
   Layers,
-  Lock,
   Share2,
   ShieldCheck,
   Trophy,
@@ -45,9 +44,7 @@ export default function PortfolioPage() {
     activeWallet,
     walletSolBalance,
     activeMode,
-    demoUnlocked,
-    switchMode,
-    setDemoModalOpen,
+    isAuthenticated,
     setCollateralModalOpen,
     authedPost,
     showToast,
@@ -109,24 +106,24 @@ export default function PortfolioPage() {
 
   const userLp = useMemo(() => {
     if (lpAnalytics) return lpAnalytics;
-    const tvl = Math.max(10_000, state.lpVault.tvlUsd || 250_000);
+    const tvl = Math.max(0, state.lpVault.tvlUsd || 0);
     const currentValueUsd = Math.max(0, state.lpVault.userLpDepositUsd || 0);
-    const sharePriceUsd = 1.0245;
-    const stakedPrincipalUsd = currentValueUsd > 0 ? currentValueUsd / sharePriceUsd : 0;
-    const netEarningsUsd = Math.max(0, currentValueUsd - stakedPrincipalUsd);
-    const roiPct = stakedPrincipalUsd > 0 ? (netEarningsUsd / stakedPrincipalUsd) * 100 : 0;
+    const sharePriceUsd = 1;
+    const stakedPrincipalUsd = currentValueUsd;
+    const netEarningsUsd = 0;
+    const roiPct = 0;
     const poolSharePct = tvl > 0 ? (currentValueUsd / tvl) * 100 : 0;
     return {
       sharePriceUsd,
-      apyPct: Math.max(12.4, state.lpVault.estimatedAprPct || 18.6),
+      apyPct: state.lpVault.estimatedAprPct || 0,
       stakedPrincipalUsd,
-      lpShares: currentValueUsd / sharePriceUsd,
+      lpShares: currentValueUsd,
       currentValueUsd,
       netEarningsUsd,
       roiPct,
-      feeEarningsUsd: netEarningsUsd * 0.54,
-      collateralYieldUsd: netEarningsUsd * 0.19,
-      mmPnlUsd: netEarningsUsd * 0.27,
+      feeEarningsUsd: 0,
+      collateralYieldUsd: 0,
+      mmPnlUsd: 0,
       poolSharePct,
     };
   }, [lpAnalytics, state.lpVault]);
@@ -169,9 +166,15 @@ export default function PortfolioPage() {
 
   async function handleDepositLp() {
     const amt = Number(lpAmount);
-    if (!Number.isFinite(amt) || amt < 10) {
-      setLpError("Minimum LP vault deposit is $10.00");
-      showToast("err", "Minimum LP vault deposit is $10.00");
+    if (lpAmount.trim() === "" || !Number.isFinite(amt) || amt < 10) {
+      setLpError("Minimum LP vault deposit is $10.00 USDC");
+      showToast("err", "Minimum LP vault deposit is $10.00 USDC");
+      return;
+    }
+    if (isAuthenticated && backendLive && amt > metrics.available + 1e-6) {
+      const msg = `Exceeds available balance ($${metrics.available.toFixed(2)} — deposit collateral first)`;
+      setLpError(msg);
+      showToast("err", msg);
       return;
     }
     setLpError(null);
@@ -332,32 +335,18 @@ export default function PortfolioPage() {
           </div>
         </div>
 
-        {/* Mode & Custody Actions */}
+        {/* Custody Actions */}
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="yes" dot>
+            Solana Devnet Live
+          </Badge>
           <Button
             size="sm"
-            variant={activeMode === "DEVNET_LIVE" ? "primary" : "secondary"}
-            aria-pressed={activeMode === "DEVNET_LIVE"}
-            onClick={() => void switchMode("DEVNET_LIVE")}
-          >
-            Real Devnet
-          </Button>
-          <Button
-            size="sm"
-            variant={activeMode === "DEMO" ? "primary" : "secondary"}
-            aria-pressed={activeMode === "DEMO"}
-            onClick={() => (demoUnlocked ? void switchMode("DEMO") : setDemoModalOpen(true))}
-          >
-            {!demoUnlocked && <Lock className="h-3.5 w-3.5" strokeWidth={1.6} />}
-            {demoUnlocked ? "Counterpart Demo" : "Unlock Demo (2.5 SOL)"}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
+            variant="volt"
             onClick={() => setCollateralModalOpen(true)}
           >
             <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Deposit / Withdraw SOL
+            Deposit / Withdraw
           </Button>
         </div>
       </header>
@@ -371,8 +360,8 @@ export default function PortfolioPage() {
               <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
                 Total Equity
               </span>
-              <Badge variant={activeMode === "DEMO" ? "warn" : "yes"} dot>
-                {activeMode === "DEMO" ? "Demo" : "Devnet"}
+              <Badge variant="yes" dot>
+                Devnet
               </Badge>
             </div>
             <div className="font-mono text-2xl sm:text-[26px] font-medium tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">

@@ -98,10 +98,6 @@ interface VoltContextValue {
   subAccount: DepositSubAccountInfo | null;
   refreshSubAccount: () => Promise<DepositSubAccountInfo | null>;
   activeMode: AccountMode;
-  demoUnlocked: boolean;
-  switchMode: (mode: AccountMode) => Promise<void>;
-  unlockDemoWithWallet: () => Promise<void>;
-  syncSubAccountDemoUnlock: () => Promise<void>;
   depositDevnetWithWallet: (solAmount: number) => Promise<void>;
   depositSplWithWallet: (params: {
     mint: string;
@@ -115,8 +111,6 @@ interface VoltContextValue {
   ) => Promise<void>;
   syncSubAccountDeposit: () => Promise<void>;
   withdrawDevnetUsd: (amountUsd: number) => Promise<void>;
-  demoModalOpen: boolean;
-  setDemoModalOpen: (v: boolean) => void;
   collateralModalOpen: boolean;
   setCollateralModalOpen: (v: boolean) => void;
   authedPost: <T = Record<string, unknown>>(
@@ -131,13 +125,18 @@ interface VoltContextValue {
     provider: "google" | "email" | "privy",
     existingAddress?: string
   ) => Promise<void>;
+  syncPrivySession: (params: {
+    email: string;
+    preferredSolanaWallet?: string;
+    getAccessToken: () => Promise<string | null>;
+  }) => Promise<void>;
   logoutWeb2: () => void;
   authModalOpen: boolean;
   setAuthModalOpen: (v: boolean) => void;
   privyTriggerLogin: (() => void) | null;
   setPrivyTriggerLogin: (fn: (() => void) | null) => void;
   setPrivyLogout: (fn: (() => Promise<void>) | null) => void;
-  faucetTopUp: () => Promise<void>;
+  setPrivyAccessTokenGetter: (fn: (() => Promise<string | null>) | null) => void;
   toast: { type: "ok" | "err"; text: string; url?: string | null } | null;
   showToast: (type: "ok" | "err", text: string, url?: string | null) => void;
   refreshState: () => Promise<void>;
@@ -176,19 +175,16 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
   const { publicKey, connected, disconnect, signMessage, sendTransaction } = useWallet();
 
   const [theme, setTheme] = useState<ThemeMode>("dark");
-  const guestKeypairRef = useRef<Keypair | null>(null);
-  const [guestWallet, setGuestWallet] = useState<string>(
-    "8PuxKTKCugqADTCEnPEMJzTP5Qmfs4CRGY61SUWXTEBr"
-  );
   const [web2User, setWeb2User] = useState<Web2UserSession | null>(null);
   const [walletSolBalance, setWalletSolBalance] = useState<number>(0);
   const [subAccount, setSubAccount] = useState<DepositSubAccountInfo | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [collateralModalOpen, setCollateralModalOpen] = useState(false);
   const [privyTriggerLogin, setPrivyTriggerLoginState] = useState<(() => void) | null>(null);
   const privyLogoutRef = useRef<(() => Promise<void>) | null>(null);
+  const privyAccessTokenGetterRef = useRef<(() => Promise<string | null>) | null>(null);
+  const privySyncingRef = useRef<boolean>(false);
 
   const setPrivyTriggerLogin = useCallback((fn: (() => void) | null) => {
     setPrivyTriggerLoginState(() => fn);
@@ -198,7 +194,14 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     privyLogoutRef.current = fn;
   }, []);
 
-  // Load saved theme, local guest Ed25519 keypair, and Web2 session
+  const setPrivyAccessTokenGetter = useCallback(
+    (fn: (() => Promise<string | null>) | null) => {
+      privyAccessTokenGetterRef.current = fn;
+    },
+    []
+  );
+
+  // Load saved theme and authenticated Web2/Privy session
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem("volt_theme") as ThemeMode | null;
@@ -206,26 +209,15 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
       setTheme(initialTheme);
       document.documentElement.setAttribute("data-theme", initialTheme);
 
-      const savedSecret = localStorage.getItem("volt_guest_secret_v2");
-      if (savedSecret) {
-        const kp = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(savedSecret)));
-        guestKeypairRef.current = kp;
-        setGuestWallet(kp.publicKey.toBase58());
-      } else {
-        const kp = Keypair.generate();
-        guestKeypairRef.current = kp;
-        localStorage.setItem("volt_guest_secret_v2", JSON.stringify(Array.from(kp.secretKey)));
-        setGuestWallet(kp.publicKey.toBase58());
-      }
-
       const savedWeb2 = localStorage.getItem("volt_web2_session");
       if (savedWeb2) {
-        setWeb2User(JSON.parse(savedWeb2));
+        const parsed = JSON.parse(savedWeb2) as Web2UserSession;
+        if (parsed && parsed.embeddedSolanaPubkey) {
+          setWeb2User(parsed);
+        }
       }
     } catch {
-      const kp = Keypair.generate();
-      guestKeypairRef.current = kp;
-      setGuestWallet(kp.publicKey.toBase58());
+      // ignore corrupted localStorage
     }
   }, []);
 
@@ -244,9 +236,9 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
 
   const activeWallet = useMemo(() => {
     if (connected && publicKey) return publicKey.toBase58();
-    if (web2User) return web2User.embeddedSolanaPubkey;
-    return guestWallet;
-  }, [connected, publicKey, web2User, guestWallet]);
+    if (web2User?.embeddedSolanaPubkey) return web2User.embeddedSolanaPubkey;
+    return "";
+  }, [connected, publicKey, web2User]);
 
   const isAuthenticated = Boolean((connected && publicKey) || web2User);
 
@@ -285,6 +277,10 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
 
   // Poll live Solana Devnet SOL balance for activeWallet
   const refreshWalletSolBalance = useCallback(async () => {
+    if (!activeWallet) {
+      setWalletSolBalance(0);
+      return;
+    }
     try {
       const pk = new PublicKey(activeWallet);
       const lamports = await connection.getBalance(pk, "confirmed");
@@ -300,36 +296,86 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [refreshWalletSolBalance]);
 
-  const refreshState = useCallback(async () => {
-    if (!backendLiveRef.current) return;
-    try {
-      const res = await fetch(
-        `${BACKEND_URL}/api/state?wallet=${encodeURIComponent(activeWallet)}`
-      );
-      if (res.ok) {
-        setState(await res.json());
+  const refreshState = useCallback(
+    async (overrideWallet?: string) => {
+      if (!backendLiveRef.current) return;
+      const targetWallet = overrideWallet !== undefined ? overrideWallet : activeWallet;
+      try {
+        const qs = targetWallet ? `?wallet=${encodeURIComponent(targetWallet)}` : "";
+        const res = await fetch(`${BACKEND_URL}/api/state${qs}`);
+        if (res.ok) {
+          setState(await res.json());
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
-  }, [activeWallet]);
+    },
+    [activeWallet]
+  );
 
   /**
-   * Resolves a local signing Keypair if user is using Embedded Gmail/Email or Guest Sandbox keypair.
+   * Resolves a local signing Keypair if user is using a non-Privy local embedded keypair.
    */
   const getLocalKeypairIfAvailable = useCallback(async (): Promise<Keypair | null> => {
     if (connected && publicKey) return null; // Browser wallet signs via adapter
     if (web2User && web2User.provider !== "privy") {
       return deriveEmbeddedKeypair(web2User.email);
     }
-    return guestKeypairRef.current;
+    return null;
   }, [connected, publicKey, web2User]);
 
   /**
-   * Obtains or refreshes a cryptographic Ed25519-verified Bearer session token for `activeWallet`.
+   * Exchanges a Privy ES256 access token on the backend to obtain the user's canonical
+   * cross-device Solana wallet address and Voltz session bearer token.
+   */
+  const exchangePrivyTokenWithBackend = useCallback(
+    async (params: {
+      accessToken: string;
+      email: string;
+      preferredSolanaWallet?: string;
+    }): Promise<{ token: string; wallet: string }> => {
+      const res = await fetch(`${BACKEND_URL}/api/auth/privy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: params.accessToken,
+          solanaWallet: params.preferredSolanaWallet,
+          emailOrSocial: params.email,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok || !json.token || !json.wallet) {
+        throw new Error(json.error || "Privy session verification failed");
+      }
+      const wallet = String(json.wallet);
+      const token = String(json.token);
+      const exp = Date.now() + 6.9 * 86_400_000;
+      try {
+        localStorage.setItem(`volt_auth_tok_${wallet}`, JSON.stringify({ token, exp }));
+      } catch {
+        // ignore
+      }
+      return { token, wallet };
+    },
+    []
+  );
+
+  /**
+   * Obtains or refreshes a verified Bearer session token for `activeWallet`.
    */
   const ensureAuthToken = useCallback(
     async (forceRefresh = false): Promise<string> => {
+      if (!activeWallet) {
+        if (privyTriggerLogin) {
+          privyTriggerLogin();
+        } else {
+          setAuthModalOpen(true);
+        }
+        throw new Error(
+          "Please sign in with Google, Email, or a Solana Wallet so your portfolio syncs across devices."
+        );
+      }
+
       const storageKey = `volt_auth_tok_${activeWallet}`;
       if (!forceRefresh) {
         try {
@@ -345,6 +391,31 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // Path 1: Privy authenticated user -> verify ES256 Privy JWT on backend for cross-device canonical wallet
+      if (web2User?.provider === "privy" && privyAccessTokenGetterRef.current) {
+        const accessToken = await privyAccessTokenGetterRef.current();
+        if (accessToken) {
+          const exchanged = await exchangePrivyTokenWithBackend({
+            accessToken,
+            email: web2User.email,
+            preferredSolanaWallet: web2User.embeddedSolanaPubkey,
+          });
+          if (exchanged.wallet !== web2User.embeddedSolanaPubkey) {
+            const updated: Web2UserSession = {
+              ...web2User,
+              embeddedSolanaPubkey: exchanged.wallet,
+            };
+            setWeb2User(updated);
+            try {
+              localStorage.setItem("volt_web2_session", JSON.stringify(updated));
+            } catch {
+              // ignore
+            }
+          }
+          return exchanged.token;
+        }
+      }
+
       const expiryMs = Date.now() + 7 * 86_400_000;
       const loginMsg = `voltz-login:${activeWallet}:${expiryMs}`;
       const msgBytes = new TextEncoder().encode(loginMsg);
@@ -356,8 +427,13 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
       } else if (connected && publicKey && signMessage) {
         sigBytes = await signMessage(msgBytes);
       } else {
+        if (privyTriggerLogin) {
+          privyTriggerLogin();
+        } else {
+          setAuthModalOpen(true);
+        }
         throw new Error(
-          "Please sign in with Gmail or a Solana wallet that supports message signing."
+          "Session expired — please sign in again with Google, Email, or a Solana Wallet."
         );
       }
 
@@ -387,14 +463,28 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
       }
       return json.token as string;
     },
-    [activeWallet, connected, publicKey, signMessage, getLocalKeypairIfAvailable, web2User?.email]
+    [
+      activeWallet,
+      connected,
+      publicKey,
+      signMessage,
+      getLocalKeypairIfAvailable,
+      web2User,
+      privyTriggerLogin,
+      exchangePrivyTokenWithBackend,
+    ]
   );
 
-  // Silent auto-login for local/Gmail embedded keypairs once backend connects
+  // Silent auto-auth sync when backend connects and user has an active session
   useEffect(() => {
-    if (!backendLive) return;
+    if (!backendLive || !activeWallet) return;
     void (async () => {
       try {
+        if (web2User?.provider === "privy" && privyAccessTokenGetterRef.current) {
+          await ensureAuthToken(false);
+          await refreshState();
+          return;
+        }
         const localKp = await getLocalKeypairIfAvailable();
         if (localKp && localKp.publicKey.toBase58() === activeWallet) {
           await ensureAuthToken(false);
@@ -404,7 +494,7 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         // ignore silent pre-auth
       }
     })();
-  }, [backendLive, activeWallet, getLocalKeypairIfAvailable, ensureAuthToken, refreshState]);
+  }, [backendLive, activeWallet, web2User?.provider, getLocalKeypairIfAvailable, ensureAuthToken, refreshState]);
 
   const authedPost = useCallback(
     async <T = Record<string, unknown>>(
@@ -504,8 +594,17 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     };
   }, [activeWallet]);
 
-  const activeMode: AccountMode = state.user?.account.activeMode ?? "DEVNET_LIVE";
-  const demoUnlocked = Boolean(state.user?.account.demoUnlocked);
+  // Always run in unified Real Devnet mode (Demo Mode removed)
+  const activeMode: AccountMode = "DEVNET_LIVE";
+
+  // Automatically migrate any legacy backend account still marked DEMO to DEVNET_LIVE
+  useEffect(() => {
+    if (backendLive && activeWallet && state.user?.account.activeMode === "DEMO") {
+      void authedPost("/api/mode/switch", { mode: "DEVNET_LIVE" })
+        .then(() => refreshState())
+        .catch(() => {});
+    }
+  }, [backendLive, activeWallet, state.user?.account.activeMode, authedPost, refreshState]);
 
   const refreshSubAccount = useCallback(async (): Promise<DepositSubAccountInfo | null> => {
     if (!activeWallet) return null;
@@ -539,10 +638,10 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
   }, [activeWallet, ensureAuthToken]);
 
   useEffect(() => {
-    if (collateralModalOpen || demoModalOpen) {
+    if (collateralModalOpen && activeWallet) {
       void refreshSubAccount();
     }
-  }, [collateralModalOpen, demoModalOpen, refreshSubAccount]);
+  }, [collateralModalOpen, activeWallet, refreshSubAccount]);
 
   const sendSolToAddress = useCallback(
     async (recipientStr: string, solAmount: number): Promise<string> => {
@@ -594,86 +693,6 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     },
     [connected, publicKey, sendTransaction, connection, getLocalKeypairIfAvailable]
   );
-
-  const switchMode = useCallback(
-    async (mode: AccountMode) => {
-      if (mode === "DEMO" && !demoUnlocked) {
-        setDemoModalOpen(true);
-        return;
-      }
-      if (!backendLiveRef.current) {
-        setState((prev) =>
-          prev.user
-            ? {
-                ...prev,
-                user: {
-                  ...prev.user,
-                  account: {
-                    ...prev.user.account,
-                    activeMode: mode,
-                    balanceUsd:
-                      mode === "DEMO"
-                        ? prev.user.account.demoBalanceUsd
-                        : prev.user.account.liveBalanceUsd,
-                  },
-                },
-              }
-            : prev
-        );
-        return;
-      }
-
-      try {
-        const res = await authedPost("/api/mode/switch", { mode });
-        if (!res.ok) {
-          if (mode === "DEMO") setDemoModalOpen(true);
-          throw new Error(res.error || "Could not switch mode");
-        }
-        await refreshState();
-        showToast(
-          "ok",
-          mode === "DEMO"
-            ? "Switched to Counterpart Demo Mode"
-            : "Switched to Real Devnet Live Mode"
-        );
-      } catch (e) {
-        showToast("err", (e as Error).message);
-      }
-    },
-    [demoUnlocked, authedPost, refreshState, showToast]
-  );
-
-  const syncSubAccountDemoUnlock = useCallback(async () => {
-    try {
-      const res = await authedPost<{ explorerUrl?: string }>("/api/mode/unlock-demo/sync", {
-        emailOrSocial: web2User?.email,
-      });
-      if (!res.ok) throw new Error(res.error || "Could not detect 2.5 Devnet SOL in your sub-account");
-      setDemoModalOpen(false);
-      await Promise.all([refreshState(), refreshSubAccount()]);
-      showToast(
-        "ok",
-        "2.5 Devnet SOL verified in your seed-derived sub-account! Demo Mode unlocked with $2,500.00 counterpart funds.",
-        res.explorerUrl
-      );
-    } catch (e) {
-      showToast("err", (e as Error).message);
-    }
-  }, [authedPost, web2User?.email, refreshState, refreshSubAccount, showToast]);
-
-  const unlockDemoWithWallet = useCallback(async () => {
-    try {
-      const info = subAccount || (await refreshSubAccount());
-      if (!info?.subAccountAddress) {
-        throw new Error("Could not derive your personal Solana Devnet sub-account");
-      }
-      await sendSolToAddress(info.subAccountAddress, 2.5);
-      await syncSubAccountDemoUnlock();
-      await refreshWalletSolBalance();
-    } catch (e) {
-      showToast("err", (e as Error).message);
-    }
-  }, [subAccount, refreshSubAccount, sendSolToAddress, syncSubAccountDemoUnlock, refreshWalletSolBalance, showToast]);
 
   const syncSubAccountDeposit = useCallback(async () => {
     try {
@@ -871,11 +890,71 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const syncPrivySession = useCallback(
+    async (params: {
+      email: string;
+      preferredSolanaWallet?: string;
+      getAccessToken: () => Promise<string | null>;
+    }) => {
+      if (privySyncingRef.current) return;
+      privySyncingRef.current = true;
+      const cleanEmail = params.email.trim().toLowerCase();
+      try {
+        const accessToken = await params.getAccessToken();
+        let canonicalWallet = params.preferredSolanaWallet;
+
+        if (accessToken) {
+          try {
+            const exchanged = await exchangePrivyTokenWithBackend({
+              accessToken,
+              email: cleanEmail,
+              preferredSolanaWallet: params.preferredSolanaWallet,
+            });
+            canonicalWallet = exchanged.wallet;
+          } catch {
+            // Backend may still be waking up; ensureAuthToken will retry /api/auth/privy automatically
+          }
+        }
+
+        if (!canonicalWallet) {
+          const kp = await deriveEmbeddedKeypair(cleanEmail);
+          canonicalWallet = kp.publicKey.toBase58();
+        }
+
+        const session: Web2UserSession = {
+          email: cleanEmail,
+          provider: "privy",
+          embeddedSolanaPubkey: canonicalWallet,
+        };
+        setWeb2User(session);
+        try {
+          localStorage.setItem("volt_web2_session", JSON.stringify(session));
+        } catch {
+          // ignore
+        }
+        setAuthModalOpen(false);
+        await refreshState(canonicalWallet);
+        showToast(
+          "ok",
+          `Signed in as ${cleanEmail} — synced wallet (${canonicalWallet.slice(0, 4)}..${canonicalWallet.slice(-4)})!`
+        );
+      } finally {
+        privySyncingRef.current = false;
+      }
+    },
+    [exchangePrivyTokenWithBackend, refreshState, showToast]
+  );
+
   const logoutWeb2 = useCallback(() => {
+    const prevWallet = activeWallet;
     setWeb2User(null);
     setSubAccount(null);
+    setState((prev) => ({ ...prev, user: null }));
     try {
       localStorage.removeItem("volt_web2_session");
+      if (prevWallet) {
+        localStorage.removeItem(`volt_auth_tok_${prevWallet}`);
+      }
     } catch {
       // ignore
     }
@@ -885,30 +964,8 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
     if (connected) {
       void disconnect();
     }
-    showToast("ok", "Signed out");
-  }, [connected, disconnect, showToast]);
-
-  const faucetTopUp = useCallback(async () => {
-    if (activeMode === "DEVNET_LIVE") {
-      setCollateralModalOpen(true);
-      return;
-    }
-    if (!demoUnlocked) {
-      setDemoModalOpen(true);
-      return;
-    }
-    try {
-      const json = await authedPost("/api/faucet", {
-        amountUsd: 1000,
-        emailOrSocial: web2User?.email,
-      });
-      if (!json.ok) throw new Error(json.error || "Faucet request declined");
-      await refreshState();
-      showToast("ok", "+$1,000.00 Demo Counterpart Funds added (24h cooldown)!");
-    } catch (e) {
-      showToast("err", (e as Error).message);
-    }
-  }, [activeMode, demoUnlocked, authedPost, web2User?.email, refreshState, showToast]);
+    showToast("ok", "Signed out — sign back in anytime on any device to restore your portfolio");
+  }, [activeWallet, connected, disconnect, showToast]);
 
   return (
     <VoltContext.Provider
@@ -923,17 +980,11 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         subAccount,
         refreshSubAccount,
         activeMode,
-        demoUnlocked,
-        switchMode,
-        unlockDemoWithWallet,
-        syncSubAccountDemoUnlock,
         depositDevnetWithWallet,
         depositSplWithWallet,
         mintDevnetTestSpl,
         syncSubAccountDeposit,
         withdrawDevnetUsd,
-        demoModalOpen,
-        setDemoModalOpen,
         collateralModalOpen,
         setCollateralModalOpen,
         authedPost,
@@ -941,13 +992,14 @@ export function VoltStateProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         web2User,
         loginWithWeb2Email,
+        syncPrivySession,
         logoutWeb2,
         authModalOpen,
         setAuthModalOpen,
         privyTriggerLogin,
         setPrivyTriggerLogin,
         setPrivyLogout,
-        faucetTopUp,
+        setPrivyAccessTokenGetter,
         toast,
         showToast,
         refreshState,

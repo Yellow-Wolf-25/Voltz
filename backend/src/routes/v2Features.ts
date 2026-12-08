@@ -336,7 +336,28 @@ export function createV2FeaturesRouter(
   const commitmentBatches = createSeededCommitmentBatches();
   const shieldRecords: VoltzShieldRecord[] = [];
   const claimedInvalidRefunds = new Set<string>();
-  const communityManager = registerCommunityRoutes(router, engine);
+  const communityManager = registerCommunityRoutes(router, engine, onMutate);
+
+  engine.registerPersistenceModule("v2Features", {
+    dump: () => ({
+      shieldRecords: shieldRecords.slice(-1000),
+      claimedInvalidRefunds: Array.from(claimedInvalidRefunds),
+    }),
+    load: (raw) => {
+      if (!raw || typeof raw !== "object") return;
+      const data = raw as {
+        shieldRecords?: VoltzShieldRecord[];
+        claimedInvalidRefunds?: string[];
+      };
+      if (Array.isArray(data.shieldRecords)) {
+        shieldRecords.splice(0, shieldRecords.length, ...data.shieldRecords);
+      }
+      if (Array.isArray(data.claimedInvalidRefunds)) {
+        claimedInvalidRefunds.clear();
+        for (const k of data.claimedInvalidRefunds) claimedInvalidRefunds.add(k);
+      }
+    },
+  });
 
   // --------------------------------------------------------------------------
   // 1. Markets Catalog (IPO, Macro, Equities, Crypto, Catalyst & Community) — Public GET
@@ -976,7 +997,7 @@ export function createV2FeaturesRouter(
   });
 
   // Mount V3 Features (Prediction Credit, Yield Boost, Odds Auto-Exit, Stock Earn Vaults, Alerts & Proof)
-  registerV3Routes(router, engine);
+  registerV3Routes(router, engine, onMutate);
 
   return router;
 }

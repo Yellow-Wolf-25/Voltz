@@ -69,9 +69,14 @@ export function PredictionCreditPanel() {
   }, [fetchCredit]);
 
   const handleBorrow = async (q: CreditQuote) => {
-    const raw = Number(borrowAmounts[q.positionId] || q.availableBorrowUsd.toFixed(2));
+    const rawStr = (borrowAmounts[q.positionId] ?? "").trim();
+    const raw = Number(rawStr === "" ? q.availableBorrowUsd.toFixed(2) : rawStr);
     if (!Number.isFinite(raw) || raw < 1) {
       showToast("err", "Minimum borrow is $1.00 USDC");
+      return;
+    }
+    if (raw > q.availableBorrowUsd + 1e-6) {
+      showToast("err", `Maximum borrowable against this position is $${q.availableBorrowUsd.toFixed(2)} USDC`);
       return;
     }
     setBusyId(q.positionId);
@@ -171,20 +176,30 @@ export function PredictionCreditPanel() {
 
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={Math.max(1, Number(q.availableBorrowUsd.toFixed(2)))}
-                    step="1"
-                    mono
-                    prefix="$"
-                    placeholder={q.availableBorrowUsd.toFixed(2)}
-                    value={borrowAmounts[q.positionId] ?? ""}
-                    onChange={(e) =>
-                      setBorrowAmounts((prev) => ({ ...prev, [q.positionId]: e.target.value }))
-                    }
-                    label="Borrow USDC"
-                  />
+                  {(() => {
+                    const entered = (borrowAmounts[q.positionId] ?? "").trim();
+                    const num = Number(entered);
+                    const err =
+                      entered !== "" && (!Number.isFinite(num) || num < 1)
+                        ? "Minimum borrow is $1.00 USDC"
+                        : entered !== "" && num > q.availableBorrowUsd + 1e-6
+                        ? `Max borrowable is $${q.availableBorrowUsd.toFixed(2)}`
+                        : null;
+                    return (
+                      <Input
+                        type="number"
+                        mono
+                        prefix="$"
+                        placeholder={q.availableBorrowUsd.toFixed(2)}
+                        value={borrowAmounts[q.positionId] ?? ""}
+                        onChange={(e) =>
+                          setBorrowAmounts((prev) => ({ ...prev, [q.positionId]: e.target.value }))
+                        }
+                        label="Borrow USDC"
+                        error={err}
+                      />
+                    );
+                  })()}
                 </div>
                 <Button
                   variant="volt"

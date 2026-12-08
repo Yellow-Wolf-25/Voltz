@@ -106,9 +106,7 @@ export function ComboTicketPanel() {
     state,
     backendLive,
     activeWallet,
-    activeMode,
-    demoUnlocked,
-    setDemoModalOpen,
+    isAuthenticated,
     setCollateralModalOpen,
     authedPost,
     refreshState,
@@ -243,10 +241,16 @@ export function ComboTicketPanel() {
     return map;
   }, [resolvedLegs]);
 
-  const stakeNum = Math.max(0, Number(stakeInput) || 0);
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
+  const parsedStake = stakeInput.trim() === "" ? NaN : Number(stakeInput);
+  const stakeNum = Number.isFinite(parsedStake) ? Math.max(0, parsedStake) : 0;
   const stakeError =
-    !Number.isFinite(stakeNum) || stakeNum < 2 || stakeNum > 10_000
-      ? "Stake must be between $2 and $10,000 USDC."
+    stakeInput.trim() === ""
+      ? "Enter a stake amount (min $2.00)"
+      : !Number.isFinite(parsedStake) || parsedStake < 2 || parsedStake > 10_000
+      ? "Stake must be between $2.00 and $10,000 USDC."
+      : isAuthenticated && backendLive && parsedStake > availableBalance + 1e-6
+      ? `Exceeds available balance ($${availableBalance.toFixed(2)} — click Deposit)`
       : null;
 
   const comboPreview = useMemo(() => {
@@ -316,14 +320,10 @@ export function ComboTicketPanel() {
       showToast("err", stakeError);
       return;
     }
-    if (activeMode === "DEMO" && !demoUnlocked) {
-      setDemoModalOpen(true);
-      return;
-    }
     const avail = state.user?.account.balanceUsd ?? 0;
-    if (backendLive && activeMode === "DEVNET_LIVE" && avail < stakeNum) {
+    if (backendLive && isAuthenticated && avail < stakeNum) {
       setCollateralModalOpen(true);
-      showToast("err", "Deposit Devnet SOL collateral first to place a Real Devnet Combo.");
+      showToast("err", `Insufficient balance ($${avail.toFixed(2)} available, $${stakeNum.toFixed(2)} required).`);
       return;
     }
 
@@ -508,6 +508,7 @@ export function ComboTicketPanel() {
 
           {/* Right 5 Cols: Active Combo Slip & Multiplier Ticket */}
           <form
+            noValidate
             onSubmit={handleSubmitCombo}
             className="lg:col-span-5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/70 p-4 sm:p-5 space-y-4 flex flex-col justify-between"
           >
@@ -571,10 +572,7 @@ export function ComboTicketPanel() {
               <Input
                 id="combo-stake-input"
                 type="number"
-                min={2}
-                max={10000}
-                step="5"
-                label="Combo Stake (Max Loss Capped)"
+                label="Combo Stake (Any amount ≥ $2)"
                 labelRight={
                   <span className="inline-flex items-center gap-1 text-[var(--yes-color)]">
                     <ShieldCheck className="h-3 w-3" strokeWidth={1.8} />

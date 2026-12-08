@@ -14,11 +14,18 @@ const PRIVY_APP_ID = (
 
 /** Syncs real Privy Google / Email / WalletConnect / Solana sessions into VoltContext */
 function PrivyBridge({ children }: { children: React.ReactNode }) {
-  const { ready, authenticated, user, login, logout } = usePrivy();
-  const { setPrivyTriggerLogin, setPrivyLogout, loginWithWeb2Email, web2User } = useVolt();
+  const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
+  const {
+    setPrivyTriggerLogin,
+    setPrivyLogout,
+    setPrivyAccessTokenGetter,
+    syncPrivySession,
+    web2User,
+  } = useVolt();
 
   useEffect(() => {
     if (ready) {
+      setPrivyAccessTokenGetter(getAccessToken);
       setPrivyTriggerLogin(() => {
         if (authenticated && user) {
           const email =
@@ -30,7 +37,11 @@ function PrivyBridge({ children }: { children: React.ReactNode }) {
           );
           const solAddr =
             linkedSolana && "address" in linkedSolana ? String(linkedSolana.address) : undefined;
-          void loginWithWeb2Email(email, "privy", solAddr);
+          void syncPrivySession({
+            email,
+            preferredSolanaWallet: solAddr,
+            getAccessToken,
+          });
           return;
         }
         login();
@@ -40,8 +51,20 @@ function PrivyBridge({ children }: { children: React.ReactNode }) {
     return () => {
       setPrivyTriggerLogin(null);
       setPrivyLogout(null);
+      setPrivyAccessTokenGetter(null);
     };
-  }, [ready, authenticated, user, login, logout, setPrivyTriggerLogin, setPrivyLogout, loginWithWeb2Email]);
+  }, [
+    ready,
+    authenticated,
+    user,
+    login,
+    logout,
+    getAccessToken,
+    setPrivyTriggerLogin,
+    setPrivyLogout,
+    setPrivyAccessTokenGetter,
+    syncPrivySession,
+  ]);
 
   useEffect(() => {
     if (ready && authenticated && user && !web2User) {
@@ -54,9 +77,13 @@ function PrivyBridge({ children }: { children: React.ReactNode }) {
       );
       const solAddr =
         linkedSolana && "address" in linkedSolana ? String(linkedSolana.address) : undefined;
-      void loginWithWeb2Email(email, "privy", solAddr);
+      void syncPrivySession({
+        email,
+        preferredSolanaWallet: solAddr,
+        getAccessToken,
+      });
     }
-  }, [ready, authenticated, user, web2User, loginWithWeb2Email]);
+  }, [ready, authenticated, user, web2User, getAccessToken, syncPrivySession]);
 
   return <>{children}</>;
 }

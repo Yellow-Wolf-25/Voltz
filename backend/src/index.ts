@@ -15,6 +15,7 @@ import {
   logSecurityEvent,
   requireAuth,
   sanitizeOptionalEmail,
+  verifyPrivyAccessToken,
   verifySolanaLoginSignature,
 } from "./auth";
 
@@ -109,6 +110,41 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
     }
   });
 
+  // Privy Verified Cross-Device Session Login (ES256 JWKS verification -> canonical wallet)
+  app.post("/api/auth/privy", async (req: Request, res: Response) => {
+    try {
+      const { accessToken, solanaWallet, emailOrSocial } = req.body || {};
+      const verify = await verifyPrivyAccessToken({
+        accessToken: String(accessToken || ""),
+      });
+      if (!verify.ok || !verify.privyDid) {
+        logSecurityEvent("PRIVY_AUTH_INVALID", {
+          ip: req.ip,
+          reason: verify.error,
+        });
+        res.status(401).json({ ok: false, error: verify.error || "Invalid Privy access token" });
+        return;
+      }
+
+      const account = engine.resolveOrBindPrivyWallet({
+        privyDid: verify.privyDid,
+        preferredSolanaWallet: typeof solanaWallet === "string" ? solanaWallet : undefined,
+        emailOrSocial: sanitizeOptionalEmail(emailOrSocial),
+      });
+      const token = issueSessionToken({ wallet: account.wallet, kind: "owner" });
+      onMutate?.();
+      res.json({
+        ok: true,
+        token,
+        wallet: account.wallet,
+        account,
+        solana: solana.getTelemetry(),
+      });
+    } catch (e) {
+      handleRouteError(res, e);
+    }
+  });
+
   // Switch between `DEVNET_LIVE` (Real Devnet custody) and `DEMO` (2.5 Devnet SOL counterpart mode)
   app.post("/api/mode/switch", requireAuth, (req: Request, res: Response) => {
     try {
@@ -143,20 +179,6 @@ export function createVoltzApp(engine: VoltEngine, solana: SolanaBridge, onMutat
       ok: true,
       cluster: solana.cluster,
       mints: solana.getSupportedSplTokens(),
-      swapPartners: [
-        {
-          name: "Jupiter Swap (SOL -> USDC)",
-          url: "https://jup.ag/swap/SOL-USDC",
-        },
-        {
-          name: "Raydium Swap (SOL -> USDC)",
-          url: "https://raydium.io/swap/?inputMint=sol&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1",
-        },
-        {
-          name: "Circle Devnet USDC Faucet",
-          url: "https://faucet.circle.com",
-        },
-      ],
     });
   });
 
@@ -541,7 +563,10 @@ async function bootstrap() {
     }
   }
 
-  const app = createVoltzApp(engine, solana, () => broadcastSnapshot(true));
+  const app = createVoltzApp(engine, solana, () => {
+    engine.flushPersistedStateSync();
+    broadcastSnapshot(true);
+  });
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 2048 });
 

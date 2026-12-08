@@ -9,7 +9,6 @@ import {
   ArrowUpFromLine,
   ExternalLink,
   Layers,
-  Lock,
   Share2,
   ShieldCheck,
   TrendingUp,
@@ -24,6 +23,8 @@ import {
   CardHeader,
   ChartWrapper,
   Input,
+  InteractiveChartPoint,
+  InteractiveChartSvg,
   Table,
   TableBody,
   TableCell,
@@ -169,9 +170,7 @@ export default function VaultPage() {
     backendLive,
     activeWallet,
     activeMode,
-    demoUnlocked,
-    switchMode,
-    setDemoModalOpen,
+    isAuthenticated,
     setCollateralModalOpen,
     authedPost,
     showToast,
@@ -191,7 +190,7 @@ export default function VaultPage() {
   const [flexData, setFlexData] = useState<FlexCardPayload | null>(null);
 
   const fallbackAnalytics = useMemo<VaultAnalyticsData>(() => {
-    const tvlUsd = Math.max(10_000, state.lpVault.tvlUsd || 250_000);
+    const tvlUsd = Math.max(0, state.lpVault.tvlUsd || 0);
     const predVol = state.markets.reduce((s, m) => s + (m.volumeUsd || 0), 0);
     const perpVol = state.perpMarkets.reduce((s, p) => s + (p.volume24hUsd || 0), 0);
     const totalVolumeUsd = predVol + perpVol;
@@ -541,17 +540,14 @@ export default function VaultPage() {
   async function handleLpSubmit() {
     const amt = Number(lpAmount);
     if (lpActionTab === "STAKE") {
-      if (!Number.isFinite(amt) || amt < 10) {
+      if (lpAmount.trim() === "" || !Number.isFinite(amt) || amt < 10) {
         setLpError("Minimum LP stake is $10.00 USDC.");
         return;
       }
-      if (activeMode === "DEMO" && !demoUnlocked) {
-        setDemoModalOpen(true);
-        return;
-      }
-      if (backendLive && activeMode === "DEVNET_LIVE" && availableUsd < amt) {
+      if (backendLive && isAuthenticated && availableUsd < amt) {
+        setLpError(`Exceeds available balance (${formatUsd(availableUsd)}) — deposit first.`);
         setCollateralModalOpen(true);
-        showToast("err", "Deposit Devnet SOL collateral first to stake in Real Devnet Vault");
+        showToast("err", "Deposit Devnet USDC / SOL collateral first to stake in the LP Vault");
         return;
       }
       setLpError(null);
@@ -659,22 +655,16 @@ export default function VaultPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="yes" dot>
+            Solana Devnet Live
+          </Badge>
           <Button
             size="sm"
-            variant={activeMode === "DEVNET_LIVE" ? "primary" : "secondary"}
-            aria-pressed={activeMode === "DEVNET_LIVE"}
-            onClick={() => void switchMode("DEVNET_LIVE")}
+            variant="volt"
+            onClick={() => setCollateralModalOpen(true)}
           >
-            Real Devnet
-          </Button>
-          <Button
-            size="sm"
-            variant={activeMode === "DEMO" ? "primary" : "secondary"}
-            aria-pressed={activeMode === "DEMO"}
-            onClick={() => (demoUnlocked ? void switchMode("DEMO") : setDemoModalOpen(true))}
-          >
-            {!demoUnlocked && <Lock className="h-3.5 w-3.5" strokeWidth={1.6} />}
-            {demoUnlocked ? "Counterpart Demo" : "Unlock Demo"}
+            <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Deposit Collateral
           </Button>
           <Link href="/portfolio">
             <Button size="sm" variant="secondary">
@@ -866,71 +856,19 @@ export default function VaultPage() {
               </div>
             }
           >
-            <svg
-              role="img"
-              aria-label={`Voltz Vault ${chartTab.toLowerCase()} chart currently ${formatUsd(chartHeadlineVal)}`}
-              viewBox={`0 0 ${w} ${h}`}
-              className="h-[215px] w-full select-none"
-              onMouseLeave={() => setHoverIdx(null)}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-                const idx = Math.round(relX * (coords.length - 1));
-                setHoverIdx(Math.max(0, Math.min(coords.length - 1, idx)));
-              }}
-            >
-              <defs>
-                <linearGradient id="vault-curve-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#E8FF00" stopOpacity="0.24" />
-                  <stop offset="100%" stopColor="#E8FF00" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              {gridYs.map((gy, idx) => (
-                <line
-                  key={idx}
-                  x1={padX}
-                  y1={gy}
-                  x2={w - padX}
-                  y2={gy}
-                  stroke="var(--border-hairline)"
-                  strokeWidth="1"
-                />
-              ))}
-
-              {areaD && <path d={areaD} fill="url(#vault-curve-grad)" />}
-
-              <path
-                d={pathD}
-                fill="none"
-                stroke="var(--volt-text-accent)"
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {hovered && (
-                <g>
-                  <line
-                    x1={hovered.x}
-                    y1={padY}
-                    x2={hovered.x}
-                    y2={h - padY}
-                    stroke="var(--border-strong)"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                  />
-                  <circle
-                    cx={hovered.x}
-                    cy={hovered.y}
-                    r="4"
-                    fill="#E8FF00"
-                    stroke="var(--bg-surface)"
-                    strokeWidth="2"
-                  />
-                </g>
-              )}
-            </svg>
+            <InteractiveChartSvg
+              points={coords.map((pt, idx): InteractiveChartPoint => ({
+                value: pt.val,
+                label: idx === coords.length - 1 ? "Live" : formatLedgerTime(pt.ts).slice(0, 8),
+                primaryText: formatUsd(pt.val, chartTab === "VOLUME" ? 0 : 2),
+                secondaryText: `${chartTab} · ${formatLedgerTime(pt.ts)}`,
+              }))}
+              ariaLabel={`Voltz Vault ${chartTab.toLowerCase()} chart currently ${formatUsd(chartHeadlineVal)}`}
+              heightClassName="h-[225px]"
+              strokeColor="var(--volt-text-accent)"
+              formatYTick={(v) => formatCompactUsd(v)}
+              onHoverIndexChange={setHoverIdx}
+            />
           </ChartWrapper>
 
           {/* 3. Earnings vs Loss / Payout Attribution Grid */}
@@ -1408,80 +1346,22 @@ export default function VaultPage() {
                   </div>
                 }
               >
-                <svg
-                  role="img"
-                  aria-label={`Dynamic pm-AMM versus CPMM LVR comparison saving ${risk.lvrSavedPct.toFixed(1)} percent near expiry`}
-                  viewBox={`0 0 ${w} ${h}`}
-                  className="h-[220px] w-full select-none"
-                  onMouseLeave={() => setLvrHoverIdx(null)}
-                  onMouseMove={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-                    const idx = Math.round(relX * (lvrChart.mapped.length - 1));
-                    setLvrHoverIdx(Math.max(0, Math.min(lvrChart.mapped.length - 1, idx)));
-                  }}
-                >
-                  {lvrChart.gridYs.map((gy, idx) => (
-                    <line
-                      key={idx}
-                      x1={padX}
-                      y1={gy}
-                      x2={w - padX}
-                      y2={gy}
-                      stroke="var(--border-hairline)"
-                      strokeWidth="1"
-                    />
-                  ))}
-
-                  {/* CPMM Rising LVR Curve */}
-                  <path
-                    d={lvrChart.cpmmPath}
-                    fill="none"
-                    stroke="var(--no-color)"
-                    strokeWidth="2.2"
-                    strokeDasharray="5 4"
-                    strokeLinecap="round"
-                  />
-
-                  {/* Dynamic pm-AMM Bounded LVR Curve */}
-                  <path
-                    d={lvrChart.pmPath}
-                    fill="none"
-                    stroke="var(--volt-text-accent)"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                  />
-
-                  {lvrHovered && (
-                    <g>
-                      <line
-                        x1={lvrHovered.x}
-                        y1={padY}
-                        x2={lvrHovered.x}
-                        y2={h - padY}
-                        stroke="var(--border-strong)"
-                        strokeWidth="1"
-                        strokeDasharray="3 3"
-                      />
-                      <circle
-                        cx={lvrHovered.x}
-                        cy={lvrHovered.yCpmm}
-                        r="4"
-                        fill="var(--no-color)"
-                        stroke="var(--bg-surface)"
-                        strokeWidth="2"
-                      />
-                      <circle
-                        cx={lvrHovered.x}
-                        cy={lvrHovered.yPm}
-                        r="4.5"
-                        fill="#E8FF00"
-                        stroke="var(--bg-surface)"
-                        strokeWidth="2"
-                      />
-                    </g>
-                  )}
-                </svg>
+                <InteractiveChartSvg
+                  points={lvrChart.mapped.map((m): InteractiveChartPoint => ({
+                    value: m.point.pmAmmLvrPct,
+                    secondaryValue: m.point.cpmmLvrPct,
+                    label: `${m.point.timeElapsedPct}%`,
+                    primaryText: `pm-AMM ${m.point.pmAmmLvrPct.toFixed(2)}% LVR`,
+                    secondaryText: `CPMM ${m.point.cpmmLvrPct.toFixed(2)}% · ${m.point.timeElapsedPct}% elapsed`,
+                  }))}
+                  ariaLabel={`Dynamic pm-AMM versus CPMM LVR comparison saving ${risk.lvrSavedPct.toFixed(1)} percent near expiry`}
+                  heightClassName="h-[230px]"
+                  strokeColor="var(--volt-text-accent)"
+                  secondaryStrokeColor="var(--no-color)"
+                  secondaryDashed
+                  formatYTick={(v) => `${v.toFixed(1)}%`}
+                  onHoverIndexChange={setLvrHoverIdx}
+                />
               </ChartWrapper>
             </div>
 

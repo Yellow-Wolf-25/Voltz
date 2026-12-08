@@ -1,795 +1,1029 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   CheckCircle2,
-  Clock,
-  ExternalLink,
-  GitBranch,
   Layers,
   Shield,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
   Wallet,
+  Zap,
 } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
-import { Badge, Button, Card, Tabs } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  InteractiveChartPoint,
+  InteractiveChartSvg,
+} from "@/components/ui";
 
-type DeskTab = "PREDICTIONS" | "STOCK_YIELD" | "PERP_SHIELD";
-type BoardTab = "ROUNDS" | "EVENTS" | "VAULTS";
+type SimMarketKey = "SOL-15M" | "BTC-120K" | "NVDA-CAT" | "SOL-PERP";
+type ApyStrategyKey = "DELTA_NEUTRAL" | "PM_AMM_LP" | "SHARE_BOOST";
+type PillarKey = "CLOB_PMAMM" | "SHIELD" | "COMBO_CREDIT" | "SUBACCOUNT";
+type PairKey = "SOL" | "BTC" | "ETH" | "NVDAX" | "TSLAX" | "FOMC";
 
-const CURATED_EVENTS = [
+interface SimMarketSpec {
+  key: SimMarketKey;
+  label: string;
+  tag: string;
+  href: string;
+  midCents: number;
+  unit: "CENTS" | "USD";
+  summary: string;
+}
+
+const SIM_MARKETS: SimMarketSpec[] = [
   {
-    id: "IPO-STRIPE-VAL",
-    category: "IPO",
-    ticker: "STRIPE",
-    title: "Stripe debut market cap above $85B on IPO day?",
-    yesCents: 62,
-    meta: "SEC S-1 · 24h Dispute",
+    key: "SOL-15M",
+    label: "SOL 15m > Strike",
+    tag: "FAST ROUND",
+    href: "/markets?m=SOL-15M",
+    midCents: 54,
+    unit: "CENTS",
+    summary: "15-minute Pyth oracle binary round with 0%-maker CLOB + time-decaying pm-AMM.",
   },
   {
-    id: "MACRO-FED-RATE",
-    category: "MACRO",
-    ticker: "FOMC",
-    title: "FOMC next meeting cuts target rate by >= 25 bps?",
-    yesCents: 58,
-    meta: "Federal Reserve · Zero-Liq",
+    key: "BTC-120K",
+    label: "BTC > $120,000",
+    tag: "CRYPTO EVENT",
+    href: "/markets?m=CRYPTO-BTC-120K",
+    midCents: 56,
+    unit: "CENTS",
+    summary: "Zero-liquidation crypto milestone contract settling automatically in USDC.",
   },
   {
-    id: "CAT-NVDA-EARNINGS",
-    category: "CATALYST",
-    ticker: "NVDA",
-    title: "NVDA post-earnings 24h move exceeds +7.5%?",
-    yesCents: 47,
-    meta: "Hist. Avg ±9.0% · Up 5/8",
+    key: "NVDA-CAT",
+    label: "NVDA ±7.5% Move",
+    tag: "OPTIONS CATALYST",
+    href: "/markets?m=CAT-NVDA-EARNINGS",
+    midCents: 47,
+    unit: "CENTS",
+    summary: "Options-style earnings volatility contract with strictly capped max loss.",
   },
   {
-    id: "MACRO-SOL-ETF",
-    category: "MACRO",
-    ticker: "SOL-ETF",
-    title: "US Spot Solana ETF receives SEC S-1 effectiveness?",
-    yesCents: 64,
-    meta: "SEC EDGAR · Auto-USDC",
-  },
-  {
-    id: "EQ-AAPL-AI",
-    category: "EQUITIES",
-    ticker: "AAPL",
-    title: "AAPL post-earnings 24h close exceeds +4.5%?",
-    yesCents: 52,
-    meta: "Pyth AAPL/USD · 24h Dispute",
-  },
-  {
-    id: "MACRO-GOLD-3200",
-    category: "MACRO",
-    ticker: "XAU",
-    title: "Gold (XAU/USD) Pyth TWAP breaks $3,200/oz?",
-    yesCents: 49,
-    meta: "Pyth XAU/USD · Max Loss = Stake",
+    key: "SOL-PERP",
+    label: "SOL-PERP 50x",
+    tag: "PERP DESK",
+    href: "/perps?m=SOL-PERP",
+    midCents: 50,
+    unit: "USD",
+    summary: "2 bps taker perpetuals paired natively with 1-Click Voltz Shield wick hedges.",
   },
 ];
 
-const STOCK_VAULTS = [
-  { symbol: "NVDAx", name: "NVIDIA Tokenized Equity", apy: "21.6%", funding: "18.4%", fees: "3.2%", tag: "SPL + USDC" },
-  { symbol: "TSLAx", name: "Tesla Tokenized Equity", apy: "28.2%", funding: "24.1%", fees: "4.1%", tag: "SPL + USDC" },
-  { symbol: "AAPLx", name: "Apple Tokenized Equity", apy: "11.7%", funding: "9.8%", fees: "1.9%", tag: "SPL + USDC" },
-  { symbol: "SOL", name: "Solana Delta-Neutral Vault", apy: "19.4%", funding: "15.6%", fees: "3.8%", tag: "1x Spot + Short" },
-  { symbol: "ETH", name: "Ethereum Delta-Neutral Vault", apy: "13.7%", funding: "11.2%", fees: "2.5%", tag: "1x Spot + Short" },
-  { symbol: "BTC", name: "Bitcoin Delta-Neutral Vault", apy: "12.5%", funding: "10.4%", fees: "2.1%", tag: "1x Spot + Short" },
+const PILLARS: Array<{
+  key: PillarKey;
+  num: string;
+  title: string;
+  summary: string;
+  metric: string;
+  bullets: string[];
+}> = [
+  {
+    key: "CLOB_PMAMM",
+    num: "01",
+    title: "0%-Maker CLOB + Dynamic pm-AMM",
+    summary:
+      "Every limit maker quotes at 0.00% fee and earns 25% fee rebates, backed by a Gaussian time-decaying AMM that cuts expiry LVR bleed.",
+    metric: "0.00% Maker · Bounded LVR",
+    bullets: [
+      "FIFO limit orderbook sits directly in front of the Gaussian pm-AMM curve.",
+      "Liquidity scales with L(t) = L₀√(T−t) so LPs are protected near settlement.",
+      "Every order routes to the highest net-shares execution path automatically.",
+    ],
+  },
+  {
+    key: "SHIELD",
+    num: "02",
+    title: "1-Click Voltz Shield",
+    summary:
+      "Open a leveraged perpetual and an opposite short-window prediction hedge in one atomic transaction—with automatic leg-2 rollback.",
+    metric: "Atomic 2-Leg Protection",
+    bullets: [
+      "LONG perps automatically pair with a short-window NO downside shield.",
+      "Sudden flash wicks pay out USDC automatically while keeping perp upside open.",
+      "Pre-flight margin check + atomic rollback preserves $0.000000 vault drift.",
+    ],
+  },
+  {
+    key: "COMBO_CREDIT",
+    num: "03",
+    title: "Zero-Liq Combos & 35% Credit",
+    summary:
+      "Compound 2–3 uncorrelated events into high-multiplier parlays with zero liquidation, or borrow up to 35% USDC against open outcome shares.",
+    metric: "Zero Liq · Up to 35% LTV",
+    bullets: [
+      "Max loss on every Combo and Catalyst contract is strictly capped at your stake.",
+      "Idle open shares earn 4.5% annualized bonus shares without paying extra margin.",
+      "Unlock instant USDC liquidity against open shares valued at min(Spot, EMA, Fair).",
+    ],
+  },
+  {
+    key: "SUBACCOUNT",
+    num: "04",
+    title: "Personal Seed-Derived Sub-Accounts",
+    summary:
+      "Sign in with Google, Email, or any Solana wallet and fund one deterministic Solana Devnet address with USDC, SOL, or tokenized stocks.",
+    metric: "Cross-Device Sync · SPL + SOL",
+    bullets: [
+      "Same Google/Email or Solana wallet restores your exact portfolio on every device.",
+      "Native support for Devnet USDC, SOL, and tokenized equities (NVDAx, TSLAx, AAPLx).",
+      "Double-entry conserved accounting continuously verified at $0.000000 drift.",
+    ],
+  },
 ];
 
 export default function HomePage() {
-  const { state, backendLive } = useVolt();
-  const [deskTab, setDeskTab] = useState<DeskTab>("PREDICTIONS");
-  const [boardTab, setBoardTab] = useState<BoardTab>("ROUNDS");
-  const [ticketStake, setTicketStake] = useState<number>(100);
-  const [nowMs, setNowMs] = useState<number | null>(null);
+  const { state } = useVolt();
 
-  useEffect(() => {
-    setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+  // Cursor-tracking neon-yellow spotlight coordinates
+  const [spot, setSpot] = useState<{ x: number; y: number }>({ x: 52, y: 24 });
 
-  const primaryRound = state.markets[0];
-  const primarySpot = primaryRound ? state.oracles[primaryRound.config.symbol]?.price ?? 0 : 0;
-  const primaryYes = primaryRound ? primaryRound.yesPrice : 0.54;
-  const primaryYesCents = Math.round(primaryYes * 100);
-  const estShares = ticketStake / Math.max(0.05, primaryYes);
-  const bonusShares30d = (ticketStake * 0.045 * (30 / 365)) / Math.max(0.05, primaryYes);
-  const solSpot = state.oracles.SOL?.price ?? 72.01;
-  const featuredRounds = state.markets.slice(0, 6);
+  // Interactive Orderbook Simulator state
+  const [simKey, setSimKey] = useState<SimMarketKey>("SOL-15M");
+  const [simSide, setSimSide] = useState<"YES" | "NO">("YES");
+  const [simOrderMode, setSimOrderMode] = useState<"MAKER" | "TAKER">("MAKER");
+  const [simSizeUsd, setSimSizeUsd] = useState<number>(250);
+  const [selectedLevelCents, setSelectedLevelCents] = useState<number | null>(null);
+
+  // Interactive APY Analyzer state
+  const [apyDeposit, setApyDeposit] = useState<number>(2500);
+  const [apyDays, setApyDays] = useState<30 | 90 | 365>(90);
+  const [apyStrategy, setApyStrategy] = useState<ApyStrategyKey>("DELTA_NEUTRAL");
+  const [apyHoverIdx, setApyHoverIdx] = useState<number | null>(null);
+
+  // Interactive 4-pillar architecture selector
+  const [activePillar, setActivePillar] = useState<PillarKey>("CLOB_PMAMM");
+
+  // Interactive "For Every Side of the Market" ticker switcher
+  const [activePair, setActivePair] = useState<PairKey>("SOL");
+
+  const solPrice = state.oracles.SOL?.price || 84.5;
+  const btcPrice = state.oracles.BTC?.price || 86500;
+  const ethPrice = state.oracles.ETH?.price || 2240;
+
+  const liveSolRound = state.markets.find((m) => m.seriesId === "SOL-15M");
+  const liveSolPerp = state.perpMarkets.find((p) => p.marketId === "SOL-PERP");
+
+  const activeSim = useMemo(
+    () => SIM_MARKETS.find((m) => m.key === simKey) ?? SIM_MARKETS[0],
+    [simKey]
+  );
+
+  const liveMidCents = useMemo(() => {
+    if (simKey === "SOL-15M" && liveSolRound) {
+      return Math.round(liveSolRound.yesPrice * 100);
+    }
+    return activeSim.midCents;
+  }, [simKey, liveSolRound, activeSim.midCents]);
+
+  const orderbookRows = useMemo(() => {
+    if (activeSim.unit === "USD") {
+      const asks = [4, 3, 2, 1].map((i) => ({
+        levelKey: `ask-${i}`,
+        priceLabel: `$${(solPrice + i * 0.04).toFixed(2)}`,
+        rawCents: 50 + i,
+        sizeUsd: Math.round(950 + i * 420),
+      }));
+      const bids = [1, 2, 3, 4].map((i) => ({
+        levelKey: `bid-${i}`,
+        priceLabel: `$${(solPrice - i * 0.04).toFixed(2)}`,
+        rawCents: 50 - i,
+        sizeUsd: Math.round(1050 + i * 390),
+      }));
+      return { asks, bids };
+    }
+    const asks = [4, 3, 2, 1].map((i) => {
+      const c = Math.min(98, liveMidCents + i);
+      return {
+        levelKey: `ask-${i}`,
+        priceLabel: `${c}¢`,
+        rawCents: c,
+        sizeUsd: Math.round(320 + i * 210),
+      };
+    });
+    const bids = [1, 2, 3, 4].map((i) => {
+      const c = Math.max(2, liveMidCents - i);
+      return {
+        levelKey: `bid-${i}`,
+        priceLabel: `${c}¢`,
+        rawCents: c,
+        sizeUsd: Math.round(340 + i * 195),
+      };
+    });
+    return { asks, bids };
+  }, [activeSim.unit, liveMidCents, solPrice]);
+
+  const simExecution = useMemo(() => {
+    const baseCents = selectedLevelCents ?? liveMidCents;
+    const effectiveCents = simSide === "YES" ? baseCents : Math.max(2, 100 - baseCents);
+    const feeRate = simOrderMode === "MAKER" ? 0 : activeSim.unit === "USD" ? 0.0002 : 0.0065;
+    const feeUsd = simSizeUsd * feeRate;
+    const netUsd = Math.max(0, simSizeUsd - feeUsd);
+    const shares = activeSim.unit === "USD" ? netUsd / Math.max(1, solPrice) : netUsd / (effectiveCents / 100);
+    const estPayout = activeSim.unit === "USD" ? netUsd * 10 : shares;
+    return {
+      effectiveCents,
+      feeUsd,
+      shares,
+      estPayout,
+    };
+  }, [selectedLevelCents, liveMidCents, simSide, simOrderMode, simSizeUsd, activeSim.unit, solPrice]);
+
+  // Dynamic APY Analyzer calculations (transparently linked to live engine rates)
+  const liveSolFundingApy = useMemo(() => {
+    if (!liveSolPerp) return 8.76;
+    return Math.max(4.2, Math.min(48, Math.abs(liveSolPerp.fundingRateHourlyPct) * 24 * 365));
+  }, [liveSolPerp]);
+
+  const liveLpApr = state.lpVault.estimatedAprPct || 0;
+
+  const strategyMeta: Record<
+    ApyStrategyKey,
+    { label: string; apyPct: number; badge: string; note: string; href: string }
+  > = useMemo(
+    () => ({
+      DELTA_NEUTRAL: {
+        label: "Delta-Neutral Hold-to-Earn (SOL / Stocks)",
+        apyPct: Number((liveSolFundingApy + liveLpApr).toFixed(2)),
+        badge: "Live Perp Funding + Realized Fees",
+        note: "1x Spot + 1x Short Perp funding capture with zero directional price risk.",
+        href: "/vault",
+      },
+      PM_AMM_LP: {
+        label: "Unified pm-AMM LP Vault",
+        apyPct: Number(Math.max(liveLpApr, 0).toFixed(2)),
+        badge: liveLpApr > 0 ? "100% Realized Fee Velocity" : "Live Realized (0% until fees accrue)",
+        note: "Realized taker fees from predictions, combos & perps accrue directly into vLP share price.",
+        href: "/vault",
+      },
+      SHARE_BOOST: {
+        label: "4.5% Outcome Share Boost (Win Multiplier)",
+        apyPct: 9.0,
+        badge: "4.5% Base → 9.0% Effective at 50¢ Odds",
+        note: "Open paired prediction collateral earns 4.5% annualized bonus shares paid automatically on win.",
+        href: "/markets",
+      },
+    }),
+    [liveSolFundingApy, liveLpApr]
+  );
+
+  const selectedStrategy = strategyMeta[apyStrategy];
+
+  const apySeries: InteractiveChartPoint[] = useMemo(() => {
+    const steps = 18;
+    const pts: InteractiveChartPoint[] = [];
+    const annualRate = selectedStrategy.apyPct / 100;
+    for (let i = 0; i <= steps; i++) {
+      const day = Math.round((i / steps) * apyDays);
+      const val = apyDeposit * Math.pow(1 + annualRate / 365, day);
+      const gain = val - apyDeposit;
+      pts.push({
+        value: val,
+        label: day === 0 ? "Day 0" : day === apyDays ? `Day ${apyDays}` : `D${day}`,
+        primaryText: `$${val.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`,
+        secondaryText: `Day ${day} · +$${gain.toFixed(2)} est. yield`,
+      });
+    }
+    return pts;
+  }, [apyDeposit, apyDays, selectedStrategy.apyPct]);
+
+  const apyFinalVal = apySeries[apySeries.length - 1]?.value ?? apyDeposit;
+  const apyActivePt = apyHoverIdx !== null ? apySeries[apyHoverIdx] : apySeries[apySeries.length - 1];
+  const apyProjectedGain = (apyActivePt?.value ?? apyFinalVal) - apyDeposit;
+
+  const pairDetails: Record<
+    PairKey,
+    { label: string; price: string; spread: string; venue: string; href: string }
+  > = {
+    SOL: {
+      label: "SOL / USDC",
+      price: `$${solPrice.toFixed(2)}`,
+      spread: "0.02% · 5m/15m/1h + 50x Perp",
+      venue: "0%-Maker CLOB + pm-AMM",
+      href: "/markets?m=SOL-15M",
+    },
+    BTC: {
+      label: "BTC / USDC",
+      price: `$${btcPrice.toLocaleString("en-US", { maximumFractionDigits: 0 })}`,
+      spread: "0.01% · 5m/15m/1h + $120K Event",
+      venue: "0%-Maker CLOB + pm-AMM",
+      href: "/markets?m=BTC-5M",
+    },
+    ETH: {
+      label: "ETH / USDC",
+      price: `$${ethPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
+      spread: "0.02% · 5m/15m/1h + 50x Perp",
+      venue: "0%-Maker CLOB + pm-AMM",
+      href: "/markets?m=ETH-15M",
+    },
+    NVDAX: {
+      label: "NVDAx / USDC",
+      price: "$138.50",
+      spread: "Zero-Liq Catalyst + Hold-to-Earn",
+      venue: "Tokenized Stock SPL Custody",
+      href: "/markets?m=CAT-NVDA-EARNINGS",
+    },
+    TSLAX: {
+      label: "TSLAx / USDC",
+      price: "$342.00",
+      spread: "Zero-Liq Catalyst + Hold-to-Earn",
+      venue: "Tokenized Stock SPL Custody",
+      href: "/vault",
+    },
+    FOMC: {
+      label: "FOMC Rate Cut",
+      price: "58¢ YES",
+      spread: "24h Dispute + 100% Refund Rule",
+      venue: "Macro Zero-Liq Market",
+      href: "/markets?m=MACRO-FED-RATE",
+    },
+  };
+
+  const currentPillar = PILLARS.find((p) => p.key === activePillar) ?? PILLARS[0];
+  const currentPair = pairDetails[activePair];
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
-      <div className="editorial-rail">
-        {/* ================================================================
-            1. ASYMMETRIC 12-COLUMN EDITORIAL HERO + LIVE DESK PREVIEW
-            ================================================================ */}
-        <section
-          aria-labelledby="voltz-hero-heading"
-          className="relative px-5 py-14 sm:px-10 sm:py-20 lg:px-12 lg:py-24"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-halftone-grid opacity-20"
-          />
-
-          <div className="relative grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
-            {/* Left 7 Cols: Editorial Typography & Launch App CTA */}
-            <div className="space-y-7 lg:col-span-7">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                  SOLANA DEVNET · UNIFIED MARGIN PROTOCOL
-                </span>
-                <Badge variant={backendLive ? "yes" : "default"} dot>
-                  {backendLive ? "Pyth Oracle Live" : "Standby Feed"}
-                </Badge>
+    <div
+      className="volt-spotlight-shell"
+      style={
+        {
+          "--spot-x": `${spot.x}%`,
+          "--spot-y": `${spot.y}%`,
+        } as React.CSSProperties
+      }
+      onPointerMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setSpot({
+            x: Math.round(((e.clientX - rect.left) / rect.width) * 100),
+            y: Math.round(((e.clientY - rect.top) / rect.height) * 100),
+          });
+        }
+      }}
+    >
+      {/* SECTION 1: HERO + INTERACTIVE LIVE BROWSER ORDERBOOK */}
+      <section className="volt-neon-grid border-b border-[var(--border-hairline)]">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-12">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
+            {/* Left 6 cols: Sharp Editorial Copy + Neon-Yellow Accents */}
+            <div className="lg:col-span-6 space-y-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--volt-border)] bg-[var(--volt-soft)] px-3.5 py-1.5 text-[11px] font-mono font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                <span className="h-2 w-2 rounded-full bg-[#E8FF00] shadow-[0_0_10px_#E8FF00]" />
+                Live on Solana Devnet · $0.000000 Vault Drift
               </div>
 
-              <h1
-                id="voltz-hero-heading"
-                className="text-[clamp(2.45rem,4.9vw,4.15rem)] font-medium leading-[1.04] tracking-[-0.035em]"
-              >
-                <span className="text-[var(--text-primary)]">
-                  Event predictions, stock funding yield, and 50x perps.{" "}
-                </span>
-                <span className="text-[var(--text-secondary)]">
-                  One unified margin account.
-                </span>
+              <h1 className="text-[clamp(2.4rem,5vw,3.9rem)] font-semibold leading-[1.03] tracking-[-0.04em] text-[var(--text-primary)]">
+                A unified{" "}
+                <span className="inline-block rounded-lg bg-[#E8FF00] px-2.5 py-0.5 text-[#0A0A0B]">
+                  predictions &amp; perps
+                </span>{" "}
+                orderbook on Solana.
               </h1>
 
-              <p className="max-w-xl text-[15px] leading-[1.6] text-[var(--text-secondary)]">
-                Deposit <strong className="font-medium text-[var(--text-primary)]">USDC, SOL, or tokenized equity SPL mints</strong>{" "}
-                into your personal seed-derived Solana sub-account. Trade zero-liquidation event
-                markets, delta-neutral stock vaults, and hedged perpetuals with 0% maker fees.
+              <p className="max-w-xl text-[15px] sm:text-base leading-relaxed text-[var(--text-secondary)]">
+                Zero-maker-fee CLOB liquidity paired with a Gaussian time-decaying{" "}
+                <code className="font-mono text-[var(--text-primary)]">pm-AMM</code>, 1-Click
+                Voltz Shield wick hedges, zero-liquidation combos, and cross-device Solana accounts.
               </p>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Link href="/markets" className="w-full sm:w-auto">
-                  <Button variant="volt" size="lg" fullWidth>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link href="/markets">
+                  <Button variant="volt" size="lg">
                     Launch App <ArrowRight className="h-4 w-4" strokeWidth={2} />
                   </Button>
                 </Link>
-                <Link href="/vault#earn-stocks" className="w-full sm:w-auto">
-                  <Button variant="secondary" size="lg" fullWidth>
-                    Explore Stock Yield
+                <Link href="/docs">
+                  <Button variant="secondary" size="lg">
+                    <BookOpen className="h-4 w-4" strokeWidth={1.7} />
+                    Read User Guide
                   </Button>
                 </Link>
               </div>
 
-              {/* Architectural Spec Strip */}
-              <div className="grid grid-cols-2 gap-4 border-t border-[var(--border-hairline)] pt-6 sm:grid-cols-4 text-xs">
-                {[
-                  { label: "Maker Fee", value: "0.00%" },
-                  { label: "Stock Vaults", value: "Up to 28.2%" },
-                  { label: "Credit LTV", value: "Up to 35%" },
-                  { label: "Finality", value: `~${state.solana.avgConfirmMs}ms` },
-                ].map((spec) => (
-                  <div key={spec.label} className="space-y-0.5 tabular-nums">
-                    <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                      {spec.label}
-                    </div>
-                    <div className="font-mono text-sm font-medium text-[var(--text-primary)]">
-                      {spec.value}
-                    </div>
+              {/* Live On-Chain Telemetry Strip */}
+              <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[var(--border-hairline)] text-xs tabular-nums">
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Maker Fee
                   </div>
-                ))}
+                  <div className="mt-1 font-mono text-base font-semibold text-[var(--volt-text-accent)]">
+                    0.00%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    Max Perp Lev
+                  </div>
+                  <div className="mt-1 font-mono text-base font-semibold text-[var(--text-primary)]">
+                    50x Shielded
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    SOL Live Oracle
+                  </div>
+                  <div className="mt-1 font-mono text-base font-semibold text-[var(--yes-color)]">
+                    ${solPrice.toFixed(2)}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Right 5 Cols: Clean Matte Interactive Terminal Preview */}
-            <div id="interactive-preview" className="lg:col-span-5 scroll-mt-20">
-              <Card padding="md" className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                    LIVE DESK PREVIEW
-                  </span>
-                  <Badge variant="default">Solana Devnet</Badge>
+            {/* Right 6 cols: Interactive Live Browser Orderbook Preview */}
+            <div id="live-orderbook" className="lg:col-span-6 scroll-mt-24">
+              <div className="rounded-2xl border border-[var(--volt-border)] bg-[var(--bg-surface)]/95 p-4 sm:p-5 shadow-[0_28px_80px_rgba(0,0,0,0.45)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+                  <div>
+                    <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--volt-text-accent)]">
+                      A REAL ORDERBOOK, IN YOUR BROWSER
+                    </div>
+                    <div className="text-sm font-medium text-[var(--text-primary)]">
+                      Click any quote or drag order size to simulate execution
+                    </div>
+                  </div>
+                  <Badge variant="volt" dot>
+                    Live Feed
+                  </Badge>
                 </div>
 
-                <Tabs<DeskTab>
-                  fullWidth
-                  size="sm"
-                  ariaLabel="Preview desk module"
-                  value={deskTab}
-                  onChange={setDeskTab}
-                  items={[
-                    { value: "PREDICTIONS", label: "Predictions" },
-                    { value: "STOCK_YIELD", label: "Stock Yield" },
-                    { value: "PERP_SHIELD", label: "Perp + Shield" },
-                  ]}
-                />
+                {/* Market Switcher Pills */}
+                <div className="flex flex-wrap gap-1.5">
+                  {SIM_MARKETS.map((m) => {
+                    const active = simKey === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          setSimKey(m.key);
+                          setSelectedLevelCents(null);
+                        }}
+                        className={[
+                          "rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer",
+                          active
+                            ? "border-[#E8FF00] bg-[#E8FF00] text-[#0A0A0B]"
+                            : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                        ].join(" ")}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                {deskTab === "PREDICTIONS" && (
-                  <div className="space-y-4 text-xs tabular-nums">
-                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-medium text-[var(--text-primary)]">
-                          {primaryRound?.seriesId ?? "BTC-5M"}
-                        </span>
-                        <span className="font-mono text-[var(--text-secondary)]">
-                          Spot ${primarySpot.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                      <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                        {primaryRound?.config.title ?? "Bitcoin above strike in 5m?"}
-                      </div>
-                      <div className="space-y-1.5 pt-0.5">
-                        <div className="flex justify-between font-mono text-[11px]">
-                          <span className="text-[var(--yes-color)]">YES {primaryYesCents}¢</span>
-                          <span className="text-[var(--no-color)]">NO {100 - primaryYesCents}¢</span>
-                        </div>
-                        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                          <div
-                            className="bg-[var(--yes-color)] transition-all duration-300"
-                            style={{ width: `${primaryYesCents}%` }}
-                          />
-                          <div
-                            className="bg-[var(--no-color)] transition-all duration-300"
-                            style={{ width: `${100 - primaryYesCents}%` }}
-                          />
-                        </div>
-                      </div>
+                {/* Interactive Depth Ladder */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 font-mono text-xs tabular-nums">
+                  <div className="space-y-1">
+                    <div className="flex justify-between font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--yes-color)]">
+                      <span>Bids (Buy YES)</span>
+                      <span>Depth ($)</span>
                     </div>
-
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[50, 100, 250, 500].map((amt) => (
+                    {orderbookRows.bids.map((row) => {
+                      const picked = selectedLevelCents === row.rawCents;
+                      const widthPct = Math.min(100, (row.sizeUsd / 2600) * 100);
+                      return (
                         <button
-                          key={amt}
+                          key={row.levelKey}
                           type="button"
-                          onClick={() => setTicketStake(amt)}
+                          onClick={() => {
+                            setSimSide("YES");
+                            setSelectedLevelCents(row.rawCents);
+                          }}
                           className={[
-                            "rounded-lg border py-1.5 font-mono text-[11px] font-medium transition-colors cursor-pointer",
-                            ticketStake === amt
-                              ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
-                              : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                            "relative flex w-full items-center justify-between overflow-hidden rounded-md px-2.5 py-1.5 border transition-all cursor-pointer",
+                            picked
+                              ? "border-[#E8FF00] bg-[var(--volt-soft)]"
+                              : "border-transparent bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]",
                           ].join(" ")}
                         >
-                          ${amt}
+                          <span
+                            className="pointer-events-none absolute inset-y-0 left-0 bg-[var(--yes-bg)]"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                          <span className="relative text-[var(--yes-color)] font-medium">
+                            {row.priceLabel}
+                          </span>
+                          <span className="relative text-[var(--text-primary)]">
+                            ${row.sizeUsd.toLocaleString()}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between font-sans text-[10px] uppercase tracking-[0.1em] text-[var(--no-color)]">
+                      <span>Asks (Buy NO)</span>
+                      <span>Depth ($)</span>
+                    </div>
+                    {orderbookRows.asks.map((row) => {
+                      const picked = selectedLevelCents === row.rawCents;
+                      const widthPct = Math.min(100, (row.sizeUsd / 2600) * 100);
+                      return (
+                        <button
+                          key={row.levelKey}
+                          type="button"
+                          onClick={() => {
+                            setSimSide("NO");
+                            setSelectedLevelCents(row.rawCents);
+                          }}
+                          className={[
+                            "relative flex w-full items-center justify-between overflow-hidden rounded-md px-2.5 py-1.5 border transition-all cursor-pointer",
+                            picked
+                              ? "border-[#E8FF00] bg-[var(--volt-soft)]"
+                              : "border-transparent bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]",
+                          ].join(" ")}
+                        >
+                          <span
+                            className="pointer-events-none absolute inset-y-0 right-0 bg-[var(--no-bg)]"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                          <span className="relative text-[var(--no-color)] font-medium">
+                            {row.priceLabel}
+                          </span>
+                          <span className="relative text-[var(--text-primary)]">
+                            ${row.sizeUsd.toLocaleString()}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Interactive Order Size Slider & Mode Toggle */}
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3.5 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {(["MAKER", "TAKER"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSimOrderMode(m)}
+                          className={[
+                            "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+                            simOrderMode === m
+                              ? "bg-[#E8FF00] text-[#0A0A0B]"
+                              : "bg-[var(--bg-surface)] text-[var(--text-secondary)]",
+                          ].join(" ")}
+                        >
+                          {m === "MAKER" ? "0% Maker Limit" : "Instant Taker"}
                         </button>
                       ))}
                     </div>
-
-                    <div className="space-y-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 font-mono text-[11px]">
-                      <div className="flex justify-between">
-                        <span className="font-sans text-[var(--text-muted)]">Est. YES Shares</span>
-                        <span className="text-[var(--text-primary)]">{estShares.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="font-sans text-[var(--text-muted)]">
-                          Bonus Yield Shares (4.5% APY)
-                        </span>
-                        <span className="text-[var(--yes-color)]">+{bonusShares30d.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1.5">
-                        <span className="font-sans font-medium text-[var(--text-primary)]">
-                          Payout if YES Wins
-                        </span>
-                        <span className="font-semibold text-[var(--yes-color)]">
-                          ${(estShares + bonusShares30d).toFixed(2)} USDC
-                        </span>
-                      </div>
-                    </div>
-
-                    <Link href="/markets" className="block">
-                      <Button variant="primary" size="md" fullWidth>
-                        Open Markets Desk <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
+                    <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
+                      Order Size: ${simSizeUsd.toLocaleString()} USDC
+                    </span>
                   </div>
-                )}
 
-                {deskTab === "STOCK_YIELD" && (
-                  <div className="space-y-3.5 text-xs tabular-nums">
-                    <div className="divide-y divide-[var(--border-hairline)] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]">
-                      {STOCK_VAULTS.slice(0, 4).map((v) => (
-                        <div
-                          key={v.symbol}
-                          className="flex items-center justify-between px-3.5 py-2.5"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-medium text-[var(--text-primary)]">
-                                {v.symbol}
-                              </span>
-                              <span className="text-[10px] text-[var(--text-muted)]">{v.tag}</span>
-                            </div>
-                            <div className="text-[11px] text-[var(--text-secondary)]">
-                              1x Spot + 1x Short Perp
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-mono font-semibold text-[var(--yes-color)]">
-                              {v.apy}
-                            </div>
-                            <div className="text-[10px] text-[var(--text-muted)]">Est. APY</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                  <input
+                    type="range"
+                    aria-label="Simulated order size in USDC"
+                    min={25}
+                    max={2500}
+                    step={25}
+                    value={simSizeUsd}
+                    onChange={(e) => setSimSizeUsd(Number(e.target.value))}
+                    className="w-full accent-[#E8FF00] cursor-pointer"
+                  />
 
-                    <Link href="/vault#earn-stocks" className="block">
-                      <Button variant="primary" size="md" fullWidth>
-                        Deposit USDC or SPL Mint <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                  </div>
-                )}
-
-                {deskTab === "PERP_SHIELD" && (
-                  <div className="space-y-3.5 text-xs tabular-nums">
-                    <div className="space-y-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-medium text-[var(--text-primary)]">
-                          Leg 1 · SOL-PERP
-                        </span>
-                        <Badge variant="yes">LONG 10x · ${solSpot.toFixed(2)}</Badge>
-                      </div>
-                      <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2">
-                        <span className="font-mono font-medium text-[var(--text-primary)]">
-                          Leg 2 · SOL-15M Shield
-                        </span>
-                        <Badge variant="no">NO Wick Hedge</Badge>
-                      </div>
-                      <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-2 text-[11px]">
-                        <span className="text-[var(--text-muted)]">Odds-Armed Auto-Exit</span>
-                        <span className="font-mono text-[var(--text-primary)]">
-                          2-Tick Anti-Whipsaw
-                        </span>
+                  <div className="grid grid-cols-3 gap-2 pt-1 font-mono text-[11px] tabular-nums">
+                    <div>
+                      <div className="text-[10px] font-sans text-[var(--text-muted)]">Fill Price</div>
+                      <div className="text-[var(--text-primary)] font-semibold">
+                        {activeSim.unit === "USD"
+                          ? `$${solPrice.toFixed(2)}`
+                          : `${simExecution.effectiveCents}¢ (${simSide})`}
                       </div>
                     </div>
-
-                    <Link href="/perps" className="block">
-                      <Button variant="primary" size="md" fullWidth>
-                        Open 50x Perps Desk <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                  </div>
-                )}
-              </Card>
-            </div>
-          </div>
-        </section>
-
-        {/* ================================================================
-            2. 3-COLUMN ARCHITECTURAL HAIRLINE MATRIX (DESIGN.md)
-            ================================================================ */}
-        <section aria-label="Core protocol primitives" className="editorial-divider">
-          <div className="grid grid-cols-1 divide-y lg:divide-y-0 lg:grid-cols-3 divide-[var(--border-hairline)] lg:divide-x">
-            {/* Column 01: Smart Liquidity Router & Orderbook */}
-            <div className="flex flex-col justify-between gap-7 px-5 py-10 sm:px-8 lg:px-10">
-              <div className="space-y-2.5">
-                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  01 · SMART LIQUIDITY ROUTER
-                </div>
-                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                  0% maker CLOB + Dynamic Gaussian pm-AMM.
-                </h2>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  Splits execution across Voltz CLOB, Voltz Dynamic pm-AMM, and Spark Devnet pm-AMM
-                  to cut LVR by 72.8% vs standard CPMM pools.
-                </p>
-              </div>
-
-              {/* Crisp Matte Micro-Orderbook */}
-              <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 space-y-2 font-mono text-[11px] tabular-nums">
-                <div className="flex items-center justify-between text-[10px] font-sans uppercase tracking-wider text-[var(--text-muted)]">
-                  <span className="inline-flex items-center gap-1">
-                    <GitBranch className="h-3 w-3 text-[var(--volt-text-accent)]" />
-                    3-Venue Split
-                  </span>
-                  <span className="text-[var(--yes-color)]">+40 bps vs CPMM</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    {[
-                      { p: "53¢", s: "420", w: 82 },
-                      { p: "52¢", s: "680", w: 100 },
-                    ].map((b) => (
-                      <div
-                        key={b.p}
-                        className="relative flex justify-between overflow-hidden rounded bg-[var(--bg-elevated)] px-2 py-1"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-0 left-0 bg-[var(--yes-bg)]"
-                          style={{ width: `${b.w}%` }}
-                        />
-                        <span className="relative text-[var(--yes-color)]">{b.p}</span>
-                        <span className="relative text-[var(--text-primary)]">{b.s}</span>
+                    <div>
+                      <div className="text-[10px] font-sans text-[var(--text-muted)]">Fee</div>
+                      <div className="text-[var(--yes-color)] font-semibold">
+                        {simExecution.feeUsd === 0
+                          ? "$0.00 (0%)"
+                          : `$${simExecution.feeUsd.toFixed(2)}`}
                       </div>
-                    ))}
-                  </div>
-                  <div className="space-y-1">
-                    {[
-                      { p: "55¢", s: "390", w: 74 },
-                      { p: "56¢", s: "610", w: 94 },
-                    ].map((a) => (
-                      <div
-                        key={a.p}
-                        className="relative flex justify-between overflow-hidden rounded bg-[var(--bg-elevated)] px-2 py-1"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-0 right-0 bg-[var(--no-bg)]"
-                          style={{ width: `${a.w}%` }}
-                        />
-                        <span className="relative text-[var(--no-color)]">{a.p}</span>
-                        <span className="relative text-[var(--text-primary)]">{a.s}</span>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] font-sans text-[var(--text-muted)]">
+                        {activeSim.unit === "USD" ? "10x Buying Power" : "Est. Win Payout"}
                       </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <Link
-                href="/markets"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] hover:underline underline-offset-4"
-              >
-                Explore Markets Terminal <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            {/* Column 02: Zero-Liquidation & Prediction Credit */}
-            <div className="flex flex-col justify-between gap-7 px-5 py-10 sm:px-8 lg:px-10">
-              <div className="space-y-2.5">
-                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  02 · CAPITAL EFFICIENCY
-                </div>
-                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                  Zero-liquidation caps &amp; 35% LTV credit.
-                </h2>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  Hold through earnings gaps without stop-outs, borrow instant USDC against open
-                  YES/NO shares, or stack 2–3 uncorrelated Combo legs.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] p-3 text-xs tabular-nums">
-                <div className="rounded-md bg-[var(--bg-elevated)] p-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Max Loss
-                  </div>
-                  <div className="mt-0.5 font-mono font-medium text-[var(--text-primary)]">
-                    Posted Stake
-                  </div>
-                </div>
-                <div className="rounded-md bg-[var(--bg-elevated)] p-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Liquidation
-                  </div>
-                  <div className="mt-0.5 font-mono font-medium text-[var(--yes-color)]">None</div>
-                </div>
-                <div className="rounded-md bg-[var(--bg-elevated)] p-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Credit Line
-                  </div>
-                  <div className="mt-0.5 font-mono font-medium text-[var(--text-primary)]">
-                    Up to 35% LTV
-                  </div>
-                </div>
-                <div className="rounded-md bg-[var(--bg-elevated)] p-2.5">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Valuation
-                  </div>
-                  <div className="mt-0.5 font-mono font-medium text-[var(--text-secondary)]">
-                    min(S, E, F)
-                  </div>
-                </div>
-              </div>
-
-              <Link
-                href="/portfolio"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] hover:underline underline-offset-4"
-              >
-                Open Portfolio &amp; Credit <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            {/* Column 03: Signature Warm-Ivory Auto-Settlement Receipt */}
-            <div className="flex flex-col justify-between gap-7 px-5 py-10 sm:px-8 lg:px-10">
-              <div className="space-y-2.5">
-                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  03 · VERIFIABLE SETTLEMENT
-                </div>
-                <h2 className="text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                  Pyth TWAP payouts &amp; 2-hour Merkle roots.
-                </h2>
-                <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-                  Every market publishes its primary oracle, 5-stage settlement pipeline, 24h
-                  dispute safety, 100% invalid refund, and SHA-256 match proofs.
-                </p>
-              </div>
-
-              <div className="px-1 py-1">
-                <div className="-rotate-1 rounded-xl bg-[var(--receipt-bg)] text-[var(--receipt-fg)] p-4 shadow-[0_24px_64px_rgba(0,0,0,0.45)] space-y-2 tabular-nums">
-                  <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.12em] opacity-70">
-                    <span>Auto-Settlement Receipt</span>
-                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
-                  </div>
-                  <div className="font-mono text-2xl font-semibold tracking-[-0.03em]">
-                    +184.50 USDC
-                  </div>
-                  <div className="flex items-center justify-between border-t border-current/15 pt-2 font-mono text-[11px] opacity-80">
-                    <span>Pyth 5-Tick TWAP</span>
-                    <span>Merkle ✓</span>
-                  </div>
-                </div>
-              </div>
-
-              <Link
-                href="/docs#match-verifier"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] hover:underline underline-offset-4"
-              >
-                Verify 2h Merkle Proofs <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* ================================================================
-            3. TABBED MATTE INSTITUTIONAL MARKET DIRECTORY
-            ================================================================ */}
-        <section
-          id="gradient-markets"
-          aria-labelledby="market-directory-heading"
-          className="editorial-divider scroll-mt-16 px-5 py-14 sm:px-10 sm:py-18 lg:px-12 space-y-8"
-        >
-          <div id="stock-earn" className="scroll-mt-20 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                UNIFIED MARKET DIRECTORY
-              </div>
-              <h2
-                id="market-directory-heading"
-                className="text-[clamp(1.75rem,3.2vw,2.45rem)] font-medium leading-[1.12] tracking-[-0.03em]"
-              >
-                <span className="text-[var(--text-primary)]">Live markets &amp; vaults. </span>
-                <span className="text-[var(--text-secondary)]">Zero fake TVL or volume.</span>
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Tabs<BoardTab>
-                size="sm"
-                ariaLabel="Market directory view"
-                value={boardTab}
-                onChange={setBoardTab}
-                items={[
-                  { value: "ROUNDS", label: "5m–1h Rounds" },
-                  { value: "EVENTS", label: "IPO, Macro & Equities" },
-                  { value: "VAULTS", label: "Stock Yield Vaults" },
-                ]}
-              />
-            </div>
-          </div>
-
-          {boardTab === "ROUNDS" && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {featuredRounds.map((mkt) => {
-                const spot = state.oracles[mkt.config.symbol].price;
-                const secsLeft =
-                  nowMs !== null
-                    ? Math.max(0, Math.floor((mkt.expiryMs - nowMs) / 1000))
-                    : null;
-                const mins = secsLeft !== null ? Math.floor(secsLeft / 60) : 0;
-                const secs = secsLeft !== null ? secsLeft % 60 : 0;
-                const yesCents = Math.round(mkt.yesPrice * 100);
-                const noCents = 100 - yesCents;
-
-                return (
-                  <Link key={mkt.seriesId} href={`/markets?m=${mkt.seriesId}`} className="block group">
-                    <Card
-                      padding="md"
-                      interactive
-                      className="flex h-full flex-col justify-between gap-4"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <Badge variant="ivory">
-                              {mkt.config.symbol} · {mkt.config.timeframe}
-                            </Badge>
-                            <Badge variant="default">Up to {mkt.config.maxLeverage}x</Badge>
-                          </div>
-                          <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                            <Clock className="h-3.5 w-3.5" strokeWidth={1.6} />
-                            {secsLeft !== null
-                              ? `${mins}m ${String(secs).padStart(2, "0")}s`
-                              : "--m --s"}
-                          </span>
-                        </div>
-
-                        <h3 className="text-[15px] font-medium leading-snug text-[var(--text-primary)] group-hover:underline underline-offset-4">
-                          {mkt.config.title}
-                        </h3>
-
-                        <div className="flex items-center justify-between font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                          <span>
-                            Strike{" "}
-                            <strong className="text-[var(--text-primary)]">
-                              ${mkt.strikePrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-                            </strong>
-                          </span>
-                          <span>
-                            Spot{" "}
-                            <strong className="text-[var(--text-primary)]">
-                              ${spot.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-                            </strong>
-                          </span>
-                        </div>
+                      <div className="text-[var(--volt-text-accent)] font-semibold">
+                        ${simExecution.estPayout.toFixed(2)}
                       </div>
+                    </div>
+                  </div>
+                </div>
 
-                      <div className="grid grid-cols-2 gap-2 font-mono text-xs font-medium tabular-nums">
-                        <div className="rounded-lg border border-[var(--yes-color)]/25 bg-[var(--yes-bg)] py-2 text-center text-[var(--yes-color)]">
-                          YES {yesCents}¢
-                        </div>
-                        <div className="rounded-lg border border-[var(--no-color)]/25 bg-[var(--no-bg)] py-2 text-center text-[var(--no-color)]">
-                          NO {noCents}¢
-                        </div>
-                      </div>
-                    </Card>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[11px] text-[var(--text-muted)] flex-1">{activeSim.summary}</p>
+                  <Link href={activeSim.href} className="shrink-0">
+                    <Button variant="volt" size="sm">
+                      Trade Live Quote <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Button>
                   </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 2: INTERACTIVE NEON-YELLOW APY & YIELD ANALYZER */}
+      <section
+        id="interactive-apy"
+        className="border-b border-[var(--border-hairline)] scroll-mt-20"
+      >
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--volt-text-accent)]">
+                <TrendingUp className="h-3.5 w-3.5" />
+                INTERACTIVE APY ANALYZER
+              </div>
+              <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+                Model your yield with transparent live rates.
+              </h2>
+              <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
+                Compare Voltz&apos;s delta-neutral funding vaults, realized LP vault fee velocity, and 4.5% Outcome Share Boost. Drag across the curve to inspect compounding day by day.
+              </p>
+            </div>
+            <Link href="/vault">
+              <Button variant="secondary" size="md">
+                Open Live Vaults <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Left 5 cols: Interactive Strategy & Capital Controls */}
+            <Card padding="lg" className="lg:col-span-5 space-y-5">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[var(--text-secondary)]">Deposit Capital</span>
+                  <span className="font-mono text-base font-semibold text-[var(--volt-text-accent)] tabular-nums">
+                    ${apyDeposit.toLocaleString("en-US")} USDC
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="APY deposit capital in USDC"
+                  min={100}
+                  max={50000}
+                  step={100}
+                  value={apyDeposit}
+                  onChange={(e) => setApyDeposit(Number(e.target.value))}
+                  className="w-full accent-[#E8FF00] cursor-pointer"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[500, 2500, 10000, 25000].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setApyDeposit(amt)}
+                      className={[
+                        "rounded-lg border py-1.5 font-mono text-xs transition-colors cursor-pointer",
+                        apyDeposit === amt
+                          ? "border-[#E8FF00] bg-[#E8FF00] text-[#0A0A0B] font-semibold"
+                          : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                      ].join(" ")}
+                    >
+                      ${amt >= 1000 ? `${amt / 1000}k` : amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-[var(--text-secondary)]">Time Horizon</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([30, 90, 365] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setApyDays(d)}
+                      className={[
+                        "rounded-lg border py-2 text-xs font-medium transition-colors cursor-pointer",
+                        apyDays === d
+                          ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
+                          : "border-[var(--border-color)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                      ].join(" ")}
+                    >
+                      {d === 365 ? "1 Year" : `${d} Days`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-[var(--text-secondary)]">
+                  Select Yield Engine
+                </div>
+                <div className="space-y-2">
+                  {(["DELTA_NEUTRAL", "PM_AMM_LP", "SHARE_BOOST"] as const).map((key) => {
+                    const item = strategyMeta[key];
+                    const active = apyStrategy === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setApyStrategy(key)}
+                        className={[
+                          "w-full rounded-xl border p-3 text-left transition-all cursor-pointer",
+                          active
+                            ? "border-[#E8FF00] bg-[var(--volt-soft)]"
+                            : "border-[var(--border-color)] bg-[var(--bg-elevated)]/60 hover:border-[var(--border-strong)]",
+                        ].join(" ")}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">
+                            {item.label}
+                          </span>
+                          <span className="font-mono text-sm font-bold text-[var(--yes-color)] tabular-nums">
+                            {item.apyPct.toFixed(2)}%
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-[var(--text-muted)]">
+                          {item.badge}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </Card>
+
+            {/* Right 7 cols: Interactive Scrubbing Projection Curve */}
+            <Card padding="lg" className="lg:col-span-7 flex flex-col justify-between space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <Badge variant="volt">{selectedStrategy.badge}</Badge>
+                  <div className="pt-1 font-mono text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] tabular-nums">
+                    $
+                    {(apyActivePt?.value ?? apyFinalVal).toLocaleString("en-US", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </div>
+                  <div className="text-xs text-[var(--yes-color)] font-mono tabular-nums">
+                    +${apyProjectedGain.toFixed(2)} projected gain over {apyDays}d ·{" "}
+                    {selectedStrategy.apyPct.toFixed(2)}% APY
+                  </div>
+                </div>
+                <Link href={selectedStrategy.href}>
+                  <Button variant="volt" size="sm">
+                    Deploy Strategy <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+              </div>
+
+              <InteractiveChartSvg
+                points={apySeries}
+                ariaLabel={`Projected balance curve for ${selectedStrategy.label}`}
+                heightClassName="h-[240px]"
+                strokeColor="var(--volt-text-accent)"
+                formatYTick={(v) =>
+                  v >= 1000 ? `$${(v / 1000).toFixed(1)}k` : `$${v.toFixed(0)}`
+                }
+                onHoverIndexChange={setApyHoverIdx}
+              />
+
+              <p className="text-xs leading-relaxed text-[var(--text-muted)] border-t border-[var(--border-hairline)] pt-3">
+                {selectedStrategy.note} Realized LP Vault APY starts at 0.00% on a fresh pool and
+                scales directly with on-chain trading fees; crypto funding rates update live from
+                Voltz perpetual markets.
+              </p>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 3: HOW VOLTZ WORKS — 4 INTERACTIVE PILLARS */}
+      <section id="how-it-works" className="border-b border-[var(--border-hairline)] scroll-mt-20">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-8">
+          <div className="space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--volt-text-accent)]">
+              HOW VOLTZ WORKS
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+              Four primitives. One double-entry conserved vault.
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {PILLARS.map((p) => {
+                const active = activePillar === p.key;
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => setActivePillar(p.key)}
+                    className={[
+                      "rounded-xl border p-5 text-left transition-all duration-150 cursor-pointer space-y-2.5",
+                      active
+                        ? "border-[#E8FF00] bg-[var(--volt-soft)] shadow-[0_0_24px_rgba(232,255,0,0.08)]"
+                        : "border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]",
+                    ].join(" ")}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-semibold text-[var(--volt-text-accent)]">
+                        {p.num}
+                      </span>
+                      <Badge variant={active ? "volt" : "default"}>{p.metric}</Badge>
+                    </div>
+                    <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                      {p.title}
+                    </h3>
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {p.summary}
+                    </p>
+                  </button>
                 );
               })}
             </div>
-          )}
 
-          {boardTab === "EVENTS" && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {CURATED_EVENTS.map((ev) => (
-                <Link key={ev.id} href="/markets" className="block group">
-                  <Card
-                    padding="md"
-                    interactive
-                    className="flex h-full flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge variant={ev.category === "IPO" ? "ivory" : "default"}>
-                          {ev.category}
-                        </Badge>
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
-                          {ev.ticker}
-                        </span>
-                      </div>
-                      <h3 className="text-[15px] font-medium leading-snug text-[var(--text-primary)] group-hover:underline underline-offset-4">
-                        {ev.title}
-                      </h3>
-                      <div className="text-xs text-[var(--text-secondary)]">{ev.meta}</div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 font-mono text-xs font-medium tabular-nums">
-                      <div className="rounded-lg border border-[var(--yes-color)]/25 bg-[var(--yes-bg)] py-2 text-center text-[var(--yes-color)]">
-                        YES {ev.yesCents}¢
-                      </div>
-                      <div className="rounded-lg border border-[var(--no-color)]/25 bg-[var(--no-bg)] py-2 text-center text-[var(--no-color)]">
-                        NO {100 - ev.yesCents}¢
-                      </div>
-                    </div>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {boardTab === "VAULTS" && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {STOCK_VAULTS.map((v) => (
-                <Link key={v.symbol} href="/vault#earn-stocks" className="block group">
-                  <Card
-                    padding="md"
-                    interactive
-                    className="flex h-full flex-col justify-between gap-4"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-sm font-semibold text-[var(--text-primary)]">
-                            {v.symbol}
-                          </span>
-                          <Badge variant="default">{v.tag}</Badge>
-                        </div>
-                        <div className="mt-1 text-xs text-[var(--text-secondary)]">{v.name}</div>
-                      </div>
-                      <div className="text-right tabular-nums">
-                        <div className="font-mono text-xl font-medium text-[var(--yes-color)]">
-                          {v.apy}
-                        </div>
-                        <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                          Est. APY
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-3 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                      <span>Funding {v.funding} · Fees {v.fees}</span>
-                      <span className="font-sans font-medium text-[var(--text-primary)] group-hover:underline">
-                        Deposit →
-                      </span>
-                    </div>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* ================================================================
-            4. 4-COLUMN CUSTODY & INFRASTRUCTURE RAIL + CLEAN CLOSING BAND
-            ================================================================ */}
-        <section aria-label="Custody and infrastructure" className="editorial-divider">
-          <div className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 divide-[var(--border-hairline)] sm:divide-x">
-            {[
-              {
-                icon: Wallet,
-                title: "Seed-Derived Sub-Accounts",
-                desc: "Direct Devnet SOL, USDC & SPL stock custody verified purely on-chain.",
-              },
-              {
-                icon: Layers,
-                title: "Permissionless Listing",
-                desc: "List any Pyth or DEX 30m TWAP token with auto-sunset 100% LP refund.",
-              },
-              {
-                icon: ShieldCheck,
-                title: "Privy + WalletConnect",
-                desc: "Verified Google OAuth, Email OTP, WalletConnect QR, Phantom & Solflare.",
-              },
-              {
-                icon: Shield,
-                title: "Anchor Devnet PDAs",
-                desc: "2-hour SHA-256 Merkle batch roots, dispute windows & $0.000000 drift.",
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="px-5 py-7 sm:px-6 space-y-2">
-                  <Icon className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.6} />
-                  <div className="text-sm font-medium text-[var(--text-primary)]">{item.title}</div>
-                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{item.desc}</p>
+            {/* Interactive Active Pillar Deep-Dive Panel */}
+            <Card padding="lg" className="lg:col-span-5 flex flex-col justify-between space-y-5">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Badge variant="volt">ARCHITECTURE · {currentPillar.num}</Badge>
+                  <Layers className="h-4 w-4 text-[var(--volt-text-accent)]" />
                 </div>
+                <h3 className="text-xl font-semibold text-[var(--text-primary)]">
+                  {currentPillar.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                  {currentPillar.summary}
+                </p>
+                <ul className="space-y-2.5 pt-2">
+                  {currentPillar.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2.5 text-xs text-[var(--text-primary)]">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yes-color)]" />
+                      <span className="leading-relaxed">{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-4 border-t border-[var(--border-hairline)]">
+                <Link href="/markets">
+                  <Button variant="volt" size="sm">
+                    Explore Markets <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </Link>
+                <Link href="/perps">
+                  <Button variant="secondary" size="sm">
+                    Try Voltz Shield
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: FOR EVERY SIDE OF THE MARKET + FINAL CTA */}
+      <section className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-10">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-2">
+            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--volt-text-accent)]">
+              FOR EVERY SIDE OF THE MARKET
+            </div>
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+              One desk for traders, LPs, and market creators.
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(["SOL", "BTC", "ETH", "NVDAX", "TSLAX", "FOMC"] as const).map((k) => {
+              const active = activePair === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setActivePair(k)}
+                  className={[
+                    "rounded-full border px-3 py-1 font-mono text-xs transition-colors cursor-pointer",
+                    active
+                      ? "border-[#E8FF00] bg-[#E8FF00] text-[#0A0A0B] font-semibold"
+                      : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                  ].join(" ")}
+                >
+                  {pairDetails[k].label}
+                </button>
               );
             })}
           </div>
-        </section>
+        </div>
 
-        <section
-          aria-label="Launch Voltz App"
-          className="editorial-divider bg-[var(--bg-surface)] px-5 py-12 sm:px-10 lg:px-12"
-        >
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-            <div className="space-y-1.5 max-w-xl">
-              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                SOLANA DEVNET LIVE
+        {/* Live Pair Spotlight Strip */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-[var(--volt-border)] bg-[var(--bg-surface)] p-5 tabular-nums">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                Selected Market
               </div>
-              <h2 className="text-2xl sm:text-3xl font-medium tracking-[-0.03em]">
-                <span className="text-[var(--text-primary)]">Enter the Voltz terminal. </span>
-                <span className="text-[var(--text-secondary)]">Trade with unified margin.</span>
-              </h2>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[var(--text-primary)]">
+                {currentPair.label}
+              </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <Link href="/markets">
-                <Button variant="volt" size="lg">
-                  Launch Voltz App <ArrowRight className="h-4 w-4" strokeWidth={2} />
-                </Button>
-              </Link>
-              <a
-                href="https://jup.ag/swap/SOL-USDC"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Button variant="secondary" size="lg">
-                  Swap SOL → USDC <ExternalLink className="h-3.5 w-3.5" />
-                </Button>
-              </a>
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                Live Quote
+              </div>
+              <div className="mt-0.5 font-mono text-lg font-semibold text-[var(--volt-text-accent)]">
+                {currentPair.price}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                Execution
+              </div>
+              <div className="mt-0.5 text-sm text-[var(--text-secondary)]">
+                {currentPair.spread} · {currentPair.venue}
+              </div>
             </div>
           </div>
-        </section>
-      </div>
+          <Link href={currentPair.href} className="shrink-0">
+            <Button variant="volt" size="md">
+              Open {currentPair.label} <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
+
+        {/* 3 Role Cards */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Card padding="lg" className="space-y-3">
+            <Shield className="h-5 w-5 text-[var(--volt-text-accent)]" />
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">
+              Directional &amp; Hedged Traders
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Trade 5m–1h crypto rounds, options-style catalysts, and 50x perps with 1-Click Voltz Shield protection and 0% maker limit orders.
+            </p>
+          </Card>
+
+          <Card padding="lg" className="space-y-3">
+            <Sparkles className="h-5 w-5 text-[var(--volt-text-accent)]" />
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">
+              Yield &amp; Liquidity Providers
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Stake USDC in the LVR-bounded pm-AMM vault or deploy into delta-neutral stock &amp; crypto funding vaults with full fee attribution.
+            </p>
+          </Card>
+
+          <Card padding="lg" className="space-y-3">
+            <Wallet className="h-5 w-5 text-[var(--volt-text-accent)]" />
+            <h3 className="text-base font-semibold text-[var(--text-primary)]">
+              Permissionless Market Creators
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Launch verified Pyth or Solana DEX TWAP prediction markets and 10x token perps with automatic inactivity LP bond refunds.
+            </p>
+          </Card>
+        </div>
+
+        {/* Final Neon-Yellow Launch Banner */}
+        <div className="rounded-2xl border border-[#E8FF00]/40 bg-[var(--bg-surface)] p-7 sm:p-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2 max-w-xl">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              SOLANA DEVNET CUSTODY · CROSS-DEVICE ACCOUNTS
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
+              Ready to trade on Voltz?
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Sign in with Google, Email, or any Solana wallet and start trading predictions, combos, and shielded perpetuals in seconds.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link href="/markets">
+              <Button variant="volt" size="lg">
+                <Zap className="h-4 w-4" strokeWidth={2} />
+                Launch App
+              </Button>
+            </Link>
+            <Link href="/docs">
+              <Button variant="secondary" size="lg">
+                How It Works
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

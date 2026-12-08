@@ -130,31 +130,37 @@ export function YieldBoostAlertsPanel({ selectedSeriesId }: { selectedSeriesId: 
           <Input
             label="Position Stake"
             type="number"
-            min={10}
             prefix="$"
             mono
             value={stakeUsd}
             onChange={(e) => setStakeUsd(e.target.value)}
+            error={stakeUsd.trim() !== "" && Number(stakeUsd) < 1 ? "Minimum $1.00" : null}
           />
           <Input
             label="Entry Odds (%)"
             type="number"
-            min={5}
-            max={95}
             suffix="¢"
             mono
             value={entryProbPct}
             onChange={(e) => setEntryProbPct(e.target.value)}
+            error={
+              entryProbPct.trim() !== "" && (Number(entryProbPct) < 5 || Number(entryProbPct) > 95)
+                ? "5¢ – 95¢"
+                : null
+            }
           />
           <Input
             label="Hold Window"
             type="number"
-            min={1}
-            max={365}
             suffix="d"
             mono
             value={daysHeld}
             onChange={(e) => setDaysHeld(e.target.value)}
+            error={
+              daysHeld.trim() !== "" && (Number(daysHeld) < 1 || Number(daysHeld) > 365)
+                ? "1 – 365 days"
+                : null
+            }
           />
         </div>
 
@@ -225,12 +231,15 @@ export function YieldBoostAlertsPanel({ selectedSeriesId }: { selectedSeriesId: 
           </button>
           <Input
             type="number"
-            min={2}
-            max={98}
             suffix="%"
             mono
             value={alertThreshold}
             onChange={(e) => setAlertThreshold(e.target.value)}
+            error={
+              alertThreshold.trim() !== "" && (Number(alertThreshold) < 2 || Number(alertThreshold) > 98)
+                ? "2% – 98%"
+                : null
+            }
             aria-label="Alert threshold percent"
           />
           <Button variant="primary" size="md" loading={alertBusy} onClick={() => void createAlert()}>

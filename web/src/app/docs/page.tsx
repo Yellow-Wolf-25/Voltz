@@ -2,37 +2,32 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, Check, CheckCircle2, Copy, ExternalLink, GitBranch } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Coins,
+  Layers,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+  Zap,
+} from "lucide-react";
 import { MatchVerifierCard } from "@/components/MatchVerifierCard";
 import { Badge, Button, Card } from "@/components/ui";
 
 const SECTIONS = [
-  { id: "overview", num: "01", shortLabel: "Overview", label: "What is Voltz?" },
-  { id: "modes", num: "02", shortLabel: "Modes", label: "Real Devnet vs. Demo" },
-  { id: "predictions", num: "03", shortLabel: "Predictions", label: "5m/15m/1h Boost & Exits" },
-  { id: "perps", num: "04", shortLabel: "Perps", label: "SOL, ETH & BTC Perps" },
-  { id: "pm-amm", num: "05", shortLabel: "pm-AMM", label: "Dynamic pm-AMM & Fees" },
-  { id: "auth-deploy", num: "06", shortLabel: "Auth & PDA", label: "Ed25519 Auth & Program" },
-  { id: "v2-markets-shield", num: "07", shortLabel: "Catalyst & Shield", label: "IPO, Catalyst & Shield" },
-  { id: "match-verifier", num: "08", shortLabel: "2h Verifier", label: "Verifiable 2h Matching" },
-  { id: "router-agents", num: "09", shortLabel: "Router & Agents", label: "Smart Router & Agent SDK" },
+  { id: "getting-started", num: "01", shortLabel: "Start", label: "Getting Started & Deposits" },
+  { id: "predictions", num: "02", shortLabel: "Markets", label: "Predictions & Options Moves" },
+  { id: "voltz-shield", num: "03", shortLabel: "Shield", label: "1-Click Voltz Shield" },
+  { id: "voltz-combo", num: "04", shortLabel: "Combos", label: "Voltz Combos (Zero-Liq)" },
+  { id: "credit-autoexit", num: "05", shortLabel: "Credit & Exit", label: "Borrow 35% & Smart Auto-Exit" },
+  { id: "vaults-settlement", num: "06", shortLabel: "Earn & Rules", label: "Hold-to-Earn, APYs & Refunds" },
 ];
 
-const AGENT_BOT_CMD = "DRY_RUN=true npx tsx scripts/voltz-agent-bot.ts";
-
 export default function DocsPage() {
-  const [activeId, setActiveId] = useState<string>("overview");
-  const [copiedBotCmd, setCopiedBotCmd] = useState(false);
-
-  const handleCopyBotCmd = async () => {
-    try {
-      await navigator.clipboard.writeText(AGENT_BOT_CMD);
-      setCopiedBotCmd(true);
-      setTimeout(() => setCopiedBotCmd(false), 1800);
-    } catch {
-      // ignore clipboard error
-    }
-  };
+  const [activeId, setActiveId] = useState<string>("getting-started");
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -57,7 +52,7 @@ export default function DocsPage() {
     <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
       {/* Mobile Quick Section Jump Bar */}
       <nav
-        aria-label="Documentation sections"
+        aria-label="User guide sections"
         className="flex lg:hidden items-center gap-2 overflow-x-auto pb-2 border-b border-[var(--border-hairline)]"
       >
         {SECTIONS.map((s) => {
@@ -71,7 +66,7 @@ export default function DocsPage() {
               className={[
                 "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                 isActive
-                  ? "bg-[var(--cta-bg)] text-[var(--cta-fg)]"
+                  ? "bg-[#E8FF00] text-[#0A0A0B]"
                   : "border border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
               ].join(" ")}
             >
@@ -81,22 +76,22 @@ export default function DocsPage() {
         })}
       </nav>
 
-      {/* Two-Column Editorial Layout */}
+      {/* Two-Column Editorial User Guide Layout */}
       <div className="grid grid-cols-1 gap-8 lg:gap-10 lg:grid-cols-12">
         {/* Sticky Left TOC Rail */}
         <aside className="hidden lg:block lg:col-span-3">
           <div className="sticky top-24 space-y-5">
             <div className="space-y-1">
               <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                Protocol Reference
+                Voltz User Guide
               </div>
-              <div className="text-sm font-medium text-[var(--text-primary)]">
-                Voltz Architecture
+              <div className="text-sm font-semibold text-[var(--text-primary)]">
+                Plain-English Handbook
               </div>
             </div>
 
             <nav
-              aria-label="Documentation table of contents"
+              aria-label="User guide table of contents"
               className="border-l border-[var(--border-hairline)] space-y-0.5"
             >
               {SECTIONS.map((s) => {
@@ -121,415 +116,329 @@ export default function DocsPage() {
               })}
             </nav>
 
-            <div className="pt-3 border-t border-[var(--border-hairline)]">
+            <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2">
               <Link href="/markets" className="block">
                 <Button variant="volt" size="md" fullWidth>
-                  Start Trading <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+                  Open Markets <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+                </Button>
+              </Link>
+              <Link href="/perps" className="block">
+                <Button variant="secondary" size="sm" fullWidth>
+                  Try Voltz Shield
                 </Button>
               </Link>
             </div>
           </div>
         </aside>
 
-        {/* Right Editorial Content Column */}
+        {/* Right User-Friendly Content Column */}
         <article className="space-y-8 lg:col-span-9 min-w-0">
-          {/* Section 1: Overview */}
-          <Card id="overview" padding="lg" className="scroll-mt-24 space-y-5">
+          {/* 01. Getting Started & Deposits */}
+          <Card id="getting-started" padding="lg" className="scroll-mt-24 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                01 · Protocol Overview
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                01 · Getting Started
               </span>
-              <Badge variant="sage" dot>
-                Solana Devnet Live
+              <Badge variant="yes" dot>
+                Syncs Across All Devices
               </Badge>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.03em] leading-tight">
-              <span className="text-[var(--text-primary)]">What is Voltz? </span>
-              <span className="text-[var(--text-secondary)]">Unified event &amp; perp liquidity.</span>
+
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] leading-tight text-[var(--text-primary)]">
+              Welcome to Voltz — simple guide for everyday traders.
             </h1>
-            <p className="text-[15px] leading-relaxed text-[var(--text-secondary)]">
-              <strong className="font-medium text-[var(--text-primary)]">Voltz</strong> is a decentralized trading protocol on{" "}
-              <strong className="font-medium text-[var(--text-primary)]">Solana Devnet</strong> combining{" "}
-              <strong className="font-medium text-[var(--text-primary)]">short-horizon Leveraged Prediction Markets</strong> (BTC, ETH, and SOL across 5m, 15m, and 1h windows),{" "}
-              <strong className="font-medium text-[var(--text-primary)]">zero-liquidation catalyst markets</strong>, and{" "}
-              <strong className="font-medium text-[var(--text-primary)]">Crypto Perpetual Futures</strong> (up to 50x) under a single share-accounted liquidity vault.
-            </p>
-            <div className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)]">
-              <img
-                src="/images/docs-architecture.svg"
-                alt="Voltz Unified Solana Architecture Diagram"
-                className="w-full"
-              />
-            </div>
-          </Card>
 
-          {/* Section 2: Dual Mode */}
-          <Card id="modes" padding="lg" className="scroll-mt-24 space-y-5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              02 · Segregated Accounting
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">Dual Operating Modes: </span>
-              <span className="text-[var(--text-secondary)]">Real Devnet vs. Counterpart Demo</span>
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              Voltz enforces strict double-entry isolation between real on-chain custody and counterpart demo pools so simulated funds can never leak into live collateral.
+            <p className="text-sm sm:text-[15px] leading-relaxed text-[var(--text-secondary)]">
+              Voltz lets you trade <strong className="text-[var(--text-primary)]">prediction markets</strong>,{" "}
+              <strong className="text-[var(--text-primary)]">zero-liquidation options-style event moves</strong>,{" "}
+              <strong className="text-[var(--text-primary)]">2–3 leg combos</strong>, and{" "}
+              <strong className="text-[var(--text-primary)]">hedged perpetual futures</strong> from
+              one single USD balance on Solana Devnet.
             </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">Real Devnet Mode</span>
-                  <Badge variant="yes">Default</Badge>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <Wallet className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                  Step 1 · Sign In
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Production custody running on Solana Devnet. Balances start at $0.00 — deposit real Devnet SOL into the Voltz Escrow Vault to credit USD margin, and withdraw profits back to your wallet anytime with verifiable Solscan signatures.
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  Sign in with <strong>Google, Email, or a Solana wallet</strong> (Phantom, Solflare, Backpack). Your balance and trades stay linked to your account whenever you log out or switch devices.
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-[var(--text-primary)]">Counterpart Demo Mode</span>
-                  <Badge variant="warn">2.5 SOL Gate</Badge>
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <ShieldCheck className="h-4 w-4 text-[var(--yes-color)]" />
+                  Step 2 · Deposit
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Requires a one-time on-chain transfer of <strong className="text-[var(--text-primary)]">2.5 Devnet SOL</strong> (<code className="font-mono text-[var(--text-primary)]">unlock_demo_mode</code>) to block sybil farming. Once verified on-chain, unlocks $2,500.00 in isolated demo funds (+ $1k / 24h faucet).
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  Click <strong>Deposit</strong> in the top bar to view your personal Solana deposit address. Send <strong>USDC, SOL, or tokenized stocks (NVDAx, TSLAx, AAPLx)</strong> and click Sync.
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <Zap className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                  Step 3 · Trade &amp; Earn
+                </div>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  Everything settles automatically into your unified USD balance. Withdraw back to your Solana wallet anytime.
                 </p>
               </div>
             </div>
           </Card>
 
-          {/* Section 3: Predictions */}
+          {/* 02. Prediction Markets & Options-Style Catalysts */}
           <Card id="predictions" padding="lg" className="scroll-mt-24 space-y-5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              03 · Short-Horizon Markets
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">5m, 15m &amp; 1h Predictions </span>
-              <span className="text-[var(--text-secondary)]">+ Arb-Proof Early Exits</span>
-            </h2>
-            <div className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)]">
-              <img
-                src="/images/docs-leverage.svg"
-                alt="1x Standard Outcomes vs 2x-10x Voltz Boost vs 50x Perps"
-                className="w-full"
-              />
-            </div>
-            <ul className="space-y-3 text-sm text-[var(--text-secondary)]">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                <span>
-                  <strong className="font-medium text-[var(--text-primary)]">5-Tick TWAP Settlement &amp; Entry Cutoffs:</strong> Rounds resolve deterministically against a 5-tick cross-checked TWAP (Kraken + Coinbase + Pyth), with entry cutoffs 10s–30s before expiry to eliminate latency sniping.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                <span>
-                  <strong className="font-medium text-[var(--text-primary)]">Arb-Protected Early Cash-Out:</strong> Early exits execute a symmetric reverse swap (<code className="font-mono text-xs text-[var(--text-primary)]">quote_pm_amm_sell</code>), cap exit price at <code className="font-mono text-xs text-[var(--text-primary)]">min(ammSellPrice, fairProb - 0.01)</code>, enforce a 5s minimum hold and 15s pre-expiry freeze, and charge full taker exit fees.
-                </span>
-              </li>
-            </ul>
-          </Card>
-
-          {/* Section 4: Perps */}
-          <Card id="perps" padding="lg" className="scroll-mt-24 space-y-5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              04 · Perpetual Futures
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">SOL, ETH &amp; BTC Perpetuals </span>
-              <span className="text-[var(--text-secondary)]">up to 50x leverage</span>
-            </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-1.5">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Index-Price Liquidations &amp; Tiered Leverage
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Liquidations trigger strictly on the manipulation-resistant Oracle Index Price (2.5% maintenance margin) rather than OI-skewed mark prices, with tiered leverage caps (50x up to $5k, 20x up to $50k, 10x above) and bad-debt vault insurance.
-                </p>
-              </div>
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-1.5">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Validated TP/SL &amp; Hourly Funding
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Take-Profit and Stop-Loss bounds are strictly validated against entry and liquidation prices both in the offchain engine and the on-chain Anchor program.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Section 5: pm-AMM & Fees */}
-          <Card id="pm-amm" padding="lg" className="scroll-mt-24 space-y-5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              05 · Quantitative Pricing
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">Dynamic Gaussian pm-AMM </span>
-              <span className="text-[var(--text-secondary)]">&amp; Boundary-Safe Fees</span>
-            </h2>
-            <div className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)]">
-              <img
-                src="/images/docs-amm-fees.svg"
-                alt="Dynamic pm-AMM Gaussian Curve and Voltz Boundary-Safe Fee Curve"
-                className="w-full"
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-3">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Closed-Form Dynamic pm-AMM
-                </div>
-                <pre className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs text-[var(--text-primary)]">
-                  (y - x)·Φ((y - x)/L_eff) + L_eff·φ((y - x)/L_eff) - y = 0
-                </pre>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Liquidity scales with remaining time{" "}
-                  <code className="font-mono text-[var(--text-primary)]">L_eff(t) = L₀·√((T-t)/T)</code>, keeping LP Loss-Versus-Rebalancing uniform until settlement.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-3">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Voltz Fee Curve + Conservation
-                </div>
-                <pre className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs text-[var(--text-primary)]">
-                  Taker Fee = BaseRate × min(p, 1 - p) × Shares
-                </pre>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  <strong className="font-medium text-[var(--text-primary)]">Makers pay 0.00%</strong> and receive rebates funded directly from matched taker fees. Every payout, rebate, and yield distribution obeys strict double-entry conservation with the LP Vault.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Section 6: Auth & Solana Program */}
-          <Card id="auth-deploy" padding="lg" className="scroll-mt-24 space-y-4">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              06 · Security &amp; Custody
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">Ed25519 Signature Auth </span>
-              <span className="text-[var(--text-secondary)]">&amp; Solana Anchor Program</span>
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              Every state-mutating API call requires an Ed25519 wallet signature exchanged for an HMAC bearer token. On Solana Devnet, round strikes, settlements, and <code className="font-mono text-xs text-[var(--text-primary)]">OracleFeedState</code> updates are strictly gated to the authorized Keeper authority PDA.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs">
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3">
-                <div className="text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] mb-1">
-                  Login Challenge Format
-                </div>
-                <div className="text-[var(--text-primary)] break-all">
-                  voltz-login:&lt;wallet&gt;:&lt;expiryMs&gt;
-                </div>
-              </div>
-              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3">
-                <div className="text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)] mb-1">
-                  Devnet Program ID
-                </div>
-                <div className="text-[var(--text-primary)] break-all">
-                  DaTxZgGFGKNhURZTBmYoWbDuqmiFcohWNRAZ4c3GiFf
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Section 7: IPO, Macro, Equities, Max-Loss Catalysts & 1-Click Voltz Shield */}
-          <Card id="v2-markets-shield" padding="lg" className="scroll-mt-24 space-y-5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-              07 · Structured Event Markets &amp; Hedging
-            </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">IPO, Catalyst Markets </span>
-              <span className="text-[var(--text-secondary)]">&amp; 1-Click Voltz Shield</span>
-            </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              Beyond 5m/15m/1h crypto rounds, Voltz supports structured event markets and atomic cross-product hedging backed by deterministic resolution metadata and on-chain safety invariants:
-            </p>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  IPO, Macro, Equities &amp; Zero-Liq Catalyst Markets
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Trade IPO debut valuation/close brackets, FOMC/CPI macro events, and earnings catalyst moves (NVDA, TSLA, AAPL, SOL) with <strong className="font-medium text-[var(--text-primary)]">zero mid-event liquidation</strong> and <strong className="font-medium text-[var(--text-primary)]">max loss strictly capped at posted USDC collateral</strong>.
-                </p>
-                <ul className="space-y-1.5 pt-1 text-xs text-[var(--text-secondary)]">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span>
-                      Explicit primary <code className="font-mono text-[var(--text-primary)]">resolutionSource</code> &amp; ISO UTC <code className="font-mono text-[var(--text-primary)]">resolutionTime</code> on every contract.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span>
-                      <strong className="font-medium text-[var(--text-primary)]">24h Dispute Window &amp; 100% Invalid Refund:</strong> Cancelled, postponed (&gt;30d), or ambiguous markets return 100% net collateral with strict double-claim prevention (<code className="font-mono text-[var(--text-primary)]">claim_invalid_refund</code>).
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  1-Click Voltz Shield (Atomic Perp Hedge)
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Pair any leveraged <code className="font-mono text-[var(--text-primary)]">SOL-PERP</code>, <code className="font-mono text-[var(--text-primary)]">ETH-PERP</code>, or <code className="font-mono text-[var(--text-primary)]">BTC-PERP</code> position with an opposite short-window (<code className="font-mono text-[var(--text-primary)]">5m</code>/<code className="font-mono text-[var(--text-primary)]">15m</code>/<code className="font-mono text-[var(--text-primary)]">1h</code>) prediction shield in one atomic order:
-                </p>
-                <ul className="space-y-1.5 pt-1 text-xs text-[var(--text-secondary)]">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span>
-                      <strong className="font-medium text-[var(--text-primary)]">LONG Perp + NO Shield</strong> cushions sudden downside wicks; <strong className="font-medium text-[var(--text-primary)]">SHORT Perp + YES Shield</strong> cushions short squeezes.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span>
-                      Pre-flight margin check + automatic rollback of the perp leg if the shield leg fails, keeping LP vault conservation exact.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  2–3 Leg Voltz Combo (Zero-Liquidation Parlays)
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Combine 2 or 3 independent outcomes across distinct underlying assets (<code className="font-mono text-[var(--text-primary)]">SOL</code>, <code className="font-mono text-[var(--text-primary)]">BTC</code>, <code className="font-mono text-[var(--text-primary)]">ETH</code>, IPO, Hackathon, Catalyst) with multiplied odds, <strong className="font-medium text-[var(--text-primary)]">max loss strictly equal to stake</strong>, unified <code className="font-mono text-[var(--text-primary)]">BaseRate × min(p, 1-p)</code> fee, and a 5% LP vault max-payout solvency cap.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2">
-                <div className="text-sm font-medium text-[var(--text-primary)]">
-                  Unified /vault Analytics &amp; LP Attribution
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Every fee inflow, <code className="font-mono text-[var(--text-primary)]">4.5%</code> collateral yield accrual, counterparty MM win, winning trader payout, and <code className="font-mono text-[var(--text-primary)]">25%</code> maker rebate is attributed transparently in <Link href="/vault" className="underline text-[var(--text-primary)]">/vault</Link> and per-staker in <Link href="/portfolio" className="underline text-[var(--text-primary)]">/portfolio</Link>.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          {/* Section 8: Verifiable 2h Matching Engine */}
-          <section id="match-verifier" className="scroll-mt-24">
-            <MatchVerifierCard />
-          </section>
-
-          {/* Section 9: Smart Liquidity Router, Autonomous Agents & Bot SDK */}
-          <Card id="router-agents" padding="lg" className="scroll-mt-24 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                09 · Execution Routing &amp; Programmatic Agents
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                02 · Prediction &amp; Options-Style Markets
+              </span>
+              <Badge variant="default">0% Maker Limit Fee</Badge>
+            </div>
+
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              How YES / NO prices &amp; zero-liquidation event moves work
+            </h2>
+
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Every prediction or options-style catalyst market asks a clear Yes/No question (for
+              example: <em>&ldquo;Will BTC finish higher in 15 minutes?&rdquo;</em> or{" "}
+              <em>&ldquo;Will NVDA move more than +7.5% after earnings?&rdquo;</em>).
+            </p>
+
+            <div className="rounded-xl border border-[var(--volt-border)] bg-[var(--volt-soft)] p-4 space-y-2 text-xs sm:text-sm">
+              <div className="font-semibold text-[var(--text-primary)]">
+                Simple $100 Example
+              </div>
+              <p className="leading-relaxed text-[var(--text-secondary)]">
+                Suppose <strong>YES costs 50¢</strong> (meaning the market thinks there is a 50% chance).
+                You put in <strong className="text-[var(--text-primary)]">$100 USDC</strong> and receive{" "}
+                <strong className="text-[var(--text-primary)]">200 YES shares</strong>.
+              </p>
+              <ul className="space-y-1 text-xs text-[var(--text-secondary)] list-disc pl-5">
+                <li>
+                  <strong className="text-[var(--yes-color)]">If YES wins:</strong> Each share pays{" "}
+                  <strong>$1.00</strong>, so you receive <strong>$200 USDC</strong> (+$100 profit).
+                </li>
+                <li>
+                  <strong className="text-[var(--no-color)]">If NO wins:</strong> The most you can ever lose is your <strong>$100 stake</strong>—never liquidated by sudden overnight gaps.
+                </li>
+                <li>
+                  <strong className="text-[var(--text-primary)]">Don&apos;t want to wait?</strong> If YES rises from 50¢ to 75¢ early, hit <strong>Cash Out</strong> to lock in ~$150 (+$50 profit) on the spot.
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 flex items-start gap-3 text-xs">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--volt-text-accent)]" />
+              <div className="space-y-1">
+                <div className="font-semibold text-[var(--text-primary)]">
+                  Bonus: Yield-Bearing Shares (Boost Without Paying Extra)
+                </div>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  While you hold open prediction shares, Voltz&apos;s 4.5% annualized outcome boost automatically adds extra free shares to your position—meaning a bigger payout if you win at zero extra cost.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          {/* 03. 1-Click Voltz Shield */}
+          <Card id="voltz-shield" padding="lg" className="scroll-mt-24 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                03 · Signature Feature · 1-Click Voltz Shield
               </span>
               <Badge variant="volt" dot>
-                3-Venue Router + Agent SDK
+                Built-In Flash-Wick Insurance
               </Badge>
             </div>
-            <h2 className="text-xl sm:text-2xl font-medium tracking-[-0.025em]">
-              <span className="text-[var(--text-primary)]">Smart Liquidity Router, </span>
-              <span className="text-[var(--text-secondary)]">Autonomous Agents &amp; Bot SDK</span>
+
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              What is Voltz Shield? Protect your leveraged perp in one click.
             </h2>
+
             <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              Voltz quotes across three Solana prediction liquidity venues simultaneously and exposes an Ed25519-authenticated REST API so market makers, delta-hedgers, and autonomous agents can trade programmatically with verifiable risk invariants.
+              Every crypto trader knows the pain of opening a 10x Long only to get stopped out by a sudden 5-minute flash-crash wick right before the price bounces back.{" "}
+              <strong className="text-[var(--text-primary)]">1-Click Voltz Shield</strong> solves this by pairing your perpetual trade with an automatic opposite short-window prediction hedge in one single click.
             </p>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
-                    <GitBranch className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
-                    3-Venue Smart Liquidity Router
-                  </span>
-                  <Badge variant="sage">vs. CPMM</Badge>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <Shield className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                  How It Works ($120 Example)
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  <code className="font-mono text-[var(--text-primary)]">GET /api/v2/router/quote</code> compares real-time execution across:
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  You want to go <strong>10x LONG on SOL</strong> with <strong>$100 margin</strong> ($1,000 position size). You add a <strong>$20 Voltz Shield</strong> on the <strong>15-minute SOL NO</strong> market:
                 </p>
-                <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span><strong className="font-medium text-[var(--text-primary)]">Voltz 0%-Maker CLOB:</strong> FIFO limit matching with 0% maker fee and 25% taker-fee rebates.</span>
+                <ul className="space-y-1.5 text-[var(--text-secondary)]">
+                  <li>
+                    <strong className="text-[var(--yes-color)]">Scenario A — SOL pumps:</strong> Your 10x Long makes big profits. Your shield expires capped at $20—like a cheap insurance premium.
                   </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span><strong className="font-medium text-[var(--text-primary)]">Voltz Dynamic pm-AMM:</strong> Closed-form Gaussian curve minimizing LVR vs. naive CPMM.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span>
-                      <strong className="font-medium text-[var(--text-primary)]">Spark Devnet pm-AMM:</strong> On-chain Devnet pool (
-                      <a
-                        href="https://explorer.solana.com/address/EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV?cluster=devnet"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 font-mono text-[var(--text-primary)] underline"
-                      >
-                        EvWE8L…75yV <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.6} />
-                      </a>
-                      ).
-                    </span>
+                  <li>
+                    <strong className="text-[var(--volt-text-accent)]">Scenario B — Sudden flash dump:</strong> SOL drops below strike in 15 minutes. Your $20 NO Shield automatically pays out <strong>~$40 USDC</strong> right into your account, cushioning your downside!
                   </li>
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
-                    <Bot className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
-                    Risk Telemetry &amp; Programmatic API
-                  </span>
-                  <Badge variant="default">Ed25519</Badge>
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2.5">
+                <div className="font-semibold text-[var(--text-primary)]">
+                  Why Traders Love Voltz Shield
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Agents authenticate via <code className="font-mono text-[var(--text-primary)]">POST /api/auth/login</code> and inspect real-time protocol health before sizing orders:
-                </p>
-                <ul className="space-y-1.5 text-xs text-[var(--text-secondary)] font-mono">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span><strong className="text-[var(--text-primary)]">GET /api/v2/risk/overview</strong> — solvency, $0.00 drift, oracle health &amp; LVR curve (<Link href="/vault" className="underline text-[var(--text-primary)]">view in /vault</Link>)</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span><strong className="text-[var(--text-primary)]">GET /api/v2/agent/overview</strong> — rate limits, auth spec &amp; active bot sessions</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" strokeWidth={1.6} />
-                    <span><strong className="text-[var(--text-primary)]">POST /api/v2/shield/open</strong> &amp; <strong className="text-[var(--text-primary)]">/combo/open</strong> — atomic delta-hedging &amp; parlays</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Copyable Autonomous Agent Bot Quickstart */}
-            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-page)] p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium text-[var(--text-primary)]">
-                    Autonomous Agent &amp; Voltz Shield Bot Quickstart
+                <div className="space-y-2 text-[var(--text-secondary)]">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" />
+                    <span><strong>All-or-nothing execution:</strong> Both legs open atomically. If either leg fails, the whole order rolls back automatically.</span>
                   </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    Polls Smart Router quotes &amp; Risk Overview with Ed25519 auth. Defaults safely to <code className="font-mono text-[var(--text-primary)]">DRY_RUN=true</code>.
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" />
+                    <span><strong>Works both ways:</strong> LONG perps auto-pair with a NO downside shield; SHORT perps auto-pair with a YES squeeze shield.</span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--yes-color)]" />
+                    <span><strong>Flexible amounts:</strong> Enter any perp margin ($5+) and any shield size ($1+) you want on the <Link href="/perps" className="underline text-[var(--text-primary)]">/perps</Link> page.</span>
                   </div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => void handleCopyBotCmd()}>
-                  {copiedBotCmd ? (
-                    <Check className="h-3.5 w-3.5 text-[var(--yes-color)]" strokeWidth={1.8} />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  )}
-                  {copiedBotCmd ? "Copied" : "Copy"}
-                </Button>
               </div>
-              <pre className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-mono text-xs text-[var(--volt-text-accent)]">
-                {AGENT_BOT_CMD}
-              </pre>
             </div>
           </Card>
+
+          {/* 04. Voltz Combos */}
+          <Card id="voltz-combo" padding="lg" className="scroll-mt-24 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                04 · Signature Feature · Voltz Combos
+              </span>
+              <Badge variant="yes">Zero Liquidation · Max Loss Capped</Badge>
+            </div>
+
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              What is a Voltz Combo? Multiply your odds across 2–3 events with zero liquidation.
+            </h2>
+
+            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+              Want leveraged-style returns without worrying about getting liquidated by a 2-second price wick?{" "}
+              <strong className="text-[var(--text-primary)]">Voltz Combos</strong> let you combine{" "}
+              <strong className="text-[var(--text-primary)]">2 or 3 different markets</strong> (for example, BTC + ETH + NVDA) onto one ticket. Because the odds multiply together, your payout grows fast—while your maximum possible loss stays locked at your original stake.
+            </p>
+
+            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-3 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                <Layers className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                Simple 2-Leg Combo Example ($50 Stake)
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 font-mono">
+                <div className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-3">
+                  <div className="text-[10px] text-[var(--text-muted)]">LEG 1</div>
+                  <div className="mt-1 text-[var(--text-primary)]">BTC 15m · YES (50¢)</div>
+                </div>
+                <div className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-3">
+                  <div className="text-[10px] text-[var(--text-muted)]">LEG 2</div>
+                  <div className="mt-1 text-[var(--text-primary)]">SOL 15m · YES (50¢)</div>
+                </div>
+                <div className="rounded-lg bg-[var(--volt-soft)] border border-[var(--volt-border)] p-3">
+                  <div className="text-[10px] text-[var(--volt-text-accent)]">COMBINED PAYOUT</div>
+                  <div className="mt-1 text-[var(--yes-color)] font-semibold">~3.9x ($195 USDC)</div>
+                </div>
+              </div>
+              <p className="leading-relaxed text-[var(--text-secondary)]">
+                <strong>Rule to remember:</strong> All legs on your ticket must win for the Combo to pay out, and each leg must be on a different asset (so you can&apos;t stack two BTC rounds in the same combo). You can never be liquidated mid-round.
+              </p>
+            </div>
+          </Card>
+
+          {/* 05. Prediction Credit & Smart Auto-Exit */}
+          <Card id="credit-autoexit" padding="lg" className="scroll-mt-24 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                05 · Capital Efficiency &amp; Risk Automation
+              </span>
+              <Badge variant="default">Portfolio &amp; Perps Tools</Badge>
+            </div>
+
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              Borrow 35% against open predictions &amp; set Odds-Armed Auto-Exit
+            </h2>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <Coins className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                  Prediction Credit (Up to 35% LTV)
+                </div>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  Have $200 locked in an open prediction you don&apos;t want to sell yet? Head to{" "}
+                  <Link href="/portfolio" className="underline text-[var(--text-primary)]">/portfolio</Link>{" "}
+                  and borrow up to <strong>35% ($70 USDC)</strong> instantly to take another trade—while still keeping 100% of your original prediction upside. Repay anytime before settlement.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <ShieldCheck className="h-4 w-4 text-[var(--yes-color)]" />
+                  Odds-Armed Perp Auto-Exit
+                </div>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  On <Link href="/perps" className="underline text-[var(--text-primary)]">/perps</Link>, you can tell Voltz: <em>&ldquo;Automatically close my SOL Long if SOL-15M NO odds stay above 70% for 2 straight ticks.&rdquo;</em> The multi-tick hold prevents false alarms from 1-second blips.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          {/* 06. Hold-to-Earn Vaults, Honest APYs & Fair Auto-Settlement */}
+          <Card id="vaults-settlement" padding="lg" className="scroll-mt-24 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--volt-text-accent)]">
+                06 · Passive Yield, Honest APYs &amp; Refund Guarantee
+              </span>
+              <Badge variant="yes">24h Dispute · 100% Invalid Refund</Badge>
+            </div>
+
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              How Hold-to-Earn vaults work &amp; where every APY number comes from
+            </h2>
+
+            <div className="space-y-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+              <p>
+                <strong className="text-[var(--text-primary)]">Delta-Neutral Hold-to-Earn Vaults:</strong>{" "}
+                When you deposit USDC (or tokenized stock tokens like NVDAx, TSLAx, AAPLx) into a Hold-to-Earn vault on{" "}
+                <Link href="/vault" className="underline text-[var(--text-primary)]">/vault</Link>, the strategy holds 1x spot paired with a 1x short perpetual. Because the long and short cancel out price swings, you earn perpetual funding payments without betting on up or down.
+              </p>
+
+              <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 space-y-2 text-xs">
+                <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  <TrendingUp className="h-4 w-4 text-[var(--volt-text-accent)]" />
+                  APY Transparency (No Fake Numbers)
+                </div>
+                <ul className="space-y-1.5 text-[var(--text-secondary)] list-disc pl-5">
+                  <li>
+                    <strong className="text-[var(--text-primary)]">Unified pm-AMM LP Vault APY:</strong>{" "}
+                    100% real realized fee velocity calculated directly from actual trading fees divided by real TVL (starts at <strong>0.00%</strong> on a fresh pool and grows as real trades execute).
+                  </li>
+                  <li>
+                    <strong className="text-[var(--text-primary)]">Crypto Funding Vaults (SOL / ETH / BTC):</strong>{" "}
+                    Calculated live from Voltz&apos;s current annualized perpetual funding rate plus realized LP fee velocity.
+                  </li>
+                  <li>
+                    <strong className="text-[var(--text-primary)]">Tokenized Stock Vaults (NVDAx / TSLAx / AAPLx):</strong>{" "}
+                    Clearly labeled as Devnet oracle-implied funding parameters while running on Solana Devnet.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-[var(--yes-color)]/30 bg-[var(--yes-bg)] p-4 text-xs space-y-1.5">
+                <div className="font-semibold text-[var(--yes-color)]">
+                  24-Hour Dispute Window &amp; 100% Automatic Refund Guarantee
+                </div>
+                <p className="leading-relaxed text-[var(--text-secondary)]">
+                  Every structured event market (Equities, IPOs, Macro, Catalysts) includes a transparent oracle source and a 24-hour dispute window. If an event is cancelled, postponed more than 30 days, or an oracle feed is unavailable, Voltz automatically returns <strong>100% of your net USDC collateral</strong>.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          {/* Optional Trade Receipt Verifier */}
+          <MatchVerifierCard />
         </article>
       </div>
     </div>

@@ -41,8 +41,8 @@ const FALLBACK_CATALOG_MARKETS: CatalogMarket[] = [
     ticker: "STRIPE",
     yesPrice: 0.62,
     noPrice: 0.38,
-    volumeUsd: 482_500,
-    liquidityUsd: 165_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "SEC Form S-1/424B4 final diluted share count multiplied by primary exchange Day-1 closing print",
@@ -85,8 +85,8 @@ const FALLBACK_CATALOG_MARKETS: CatalogMarket[] = [
     ticker: "NVDA",
     yesPrice: 0.47,
     noPrice: 0.53,
-    volumeUsd: 624_000,
-    liquidityUsd: 240_000,
+    volumeUsd: 0,
+    liquidityUsd: 0,
     status: "OPEN",
     resolutionSource:
       "Pyth Equity NVDA/USD feed & NASDAQ official closing print 24h post-earnings release vs pre-earnings close",
@@ -804,7 +804,7 @@ export function NewMarketsSection() {
         icon={<ShieldCheck className="h-4 w-4 text-[var(--yes-color)]" strokeWidth={1.6} />}
       >
         {tradeTarget && (
-          <form onSubmit={handleOpenPosition} className="space-y-4">
+          <form noValidate onSubmit={handleOpenPosition} className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
               {(["YES", "NO"] as const).map((side) => {
                 const selected = tradeTarget.side === side;
@@ -835,9 +835,6 @@ export function NewMarketsSection() {
               id="v2-catalyst-collateral"
               label="Collateral (USDC · Strictly Capped Max Loss)"
               type="number"
-              min={1}
-              max={50000}
-              step="1"
               mono
               prefix="$"
               suffix="USDC"

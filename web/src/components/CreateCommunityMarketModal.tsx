@@ -10,7 +10,7 @@ const QUICK_VERIFIED_TOKENS = [
   "WIF",
   "JTO",
   "PYTH",
-  "RAY",
+  "LINK",
   "RENDER",
   "DOGE",
   "SUI",
@@ -142,7 +142,7 @@ export function CreateCommunityMarketModal({
       subtitle="Permissionless listing backed by verified Pyth Hermes or Solana DEX 30m TWAP + auto-sunset LP refund if inactive."
       icon={<Plus className="h-4 w-4 text-[var(--volt-text-accent)]" strokeWidth={2} />}
     >
-      <form onSubmit={handleCreate} className="space-y-4 text-xs">
+      <form noValidate onSubmit={handleCreate} className="space-y-4 text-xs">
         <Tabs<"PREDICTION" | "PERP">
           fullWidth
           size="sm"
@@ -312,24 +312,31 @@ export function CreateCommunityMarketModal({
           <Input
             label={`Seed LP Liquidity (Min $${minSeed})`}
             type="number"
-            min={minSeed}
-            max={50000}
-            step="10"
             mono
             prefix="$"
             suffix="USDC"
             value={seedLiquidityUsd}
             onChange={(e) => setSeedLiquidityUsd(e.target.value)}
+            error={
+              seedLiquidityUsd.trim() === ""
+                ? `Enter LP bond (min $${minSeed})`
+                : Number(seedLiquidityUsd) < minSeed
+                ? `Minimum LP bond is $${minSeed} USDC`
+                : null
+            }
           />
           <Input
             label="Auto-Delete If Inactive After"
             type="number"
-            min={1}
-            max={72}
             mono
             suffix="h"
             value={sunsetAfterHours}
             onChange={(e) => setSunsetAfterHours(e.target.value)}
+            error={
+              sunsetAfterHours.trim() === "" || Number(sunsetAfterHours) < 1 || Number(sunsetAfterHours) > 72
+                ? "Enter 1 to 72 hours"
+                : null
+            }
           />
         </div>
 

@@ -1,13 +1,12 @@
 "use client";
 
-import React, { Suspense, useEffect, useId, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowDownRight,
   ArrowUpRight,
   Layers,
   Share2,
-  ShieldAlert,
   Zap,
 } from "lucide-react";
 import { useVolt } from "@/context/VoltContext";
@@ -23,6 +22,8 @@ import {
   CardHeader,
   ChartWrapper,
   Input,
+  InteractiveChartPoint,
+  InteractiveChartSvg,
   Skeleton,
   SkeletonCard,
   SkeletonTable,
@@ -37,68 +38,64 @@ import {
 
 type PerpMarketId = "SOL-PERP" | "BTC-PERP" | "ETH-PERP";
 
+function formatChartTime(ts: number): string {
+  if (!ts || ts < 1_000_000_000) return "";
+  try {
+    return new Date(ts).toISOString().slice(11, 19) + " UTC";
+  } catch {
+    return "";
+  }
+}
+
 function PerpChart({ perp }: { perp: PerpMarketState }) {
-  const gradId = useId().replace(/:/g, "");
-  const pts =
-    perp.priceHistory.length > 1
-      ? perp.priceHistory
-      : [
-          { ts: 0, price: perp.markPrice },
-          { ts: 1, price: perp.markPrice },
-        ];
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const pts = useMemo(
+    () =>
+      perp.priceHistory.length > 1
+        ? perp.priceHistory
+        : [
+            { ts: Date.now() - 60_000, price: perp.markPrice },
+            { ts: Date.now(), price: perp.markPrice },
+          ],
+    [perp.priceHistory, perp.markPrice]
+  );
 
-  const w = 720;
-  const h = 232;
-  const padLeft = 14;
-  const padRight = 64;
-  const padTop = 18;
-  const padBottom = 18;
+  const chartPoints: InteractiveChartPoint[] = useMemo(
+    () =>
+      pts.map((p, idx) => {
+        const timeStr = formatChartTime(p.ts);
+        return {
+          value: p.price,
+          label: idx === pts.length - 1 ? "Live" : timeStr.slice(0, 8),
+          primaryText: `$${p.price.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`,
+          secondaryText: timeStr ? `${perp.marketId} · ${timeStr}` : perp.marketId,
+        };
+      }),
+    [pts, perp.marketId]
+  );
 
-  const vals = pts.map((p) => p.price);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
-  const span = Math.max(perp.markPrice * 0.001, (maxV - minV) * 1.25);
-  const low = (minV + maxV) / 2 - span / 2;
-  const high = low + span;
-
-  const plotW = w - padLeft - padRight;
-  const plotH = h - padTop - padBottom;
-
-  const coords = pts.map((p, i) => {
-    const x = padLeft + (i / Math.max(1, pts.length - 1)) * plotW;
-    const norm = Math.max(0, Math.min(1, (p.price - low) / span));
-    const y = padTop + (1 - norm) * plotH;
-    return { x, y, price: p.price };
-  });
-
-  const pathD = coords
-    .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-    .join(" ");
-
-  const areaD = `${pathD} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - padBottom).toFixed(
-    1
-  )} L ${coords[0].x.toFixed(1)} ${(h - padBottom).toFixed(1)} Z`;
-
-  const lastPt = coords[coords.length - 1];
+  const activePoint = hoverIdx !== null ? pts[hoverIdx] ?? null : null;
+  const displayPrice = activePoint ? activePoint.price : perp.markPrice;
   const up = perp.change24hPct >= 0;
   const strokeColor = up ? "var(--yes-color)" : "var(--no-color)";
-
-  const gridLevels = [0, 0.33, 0.66, 1].map((t) => ({
-    y: padTop + t * plotH,
-    price: high - t * span,
-  }));
-
   const totalOiUsd = perp.openInterestLongUsd + perp.openInterestShortUsd;
 
   return (
     <ChartWrapper
-      kicker="PERPETUAL MARK ORACLE"
+      kicker="PERPETUAL MARK ORACLE · HOVER OR DRAG TO SCRUB"
       title={perp.title}
-      price={`$${perp.markPrice.toLocaleString("en-US", {
+      price={`$${displayPrice.toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`}
-      delta={`${up ? "+" : ""}${perp.change24hPct.toFixed(2)}%`}
+      delta={
+        activePoint
+          ? formatChartTime(activePoint.ts) || "Historical Point"
+          : `${up ? "+" : ""}${perp.change24hPct.toFixed(2)}%`
+      }
       deltaPositive={up}
       headerRight={
         <div className="flex flex-wrap items-center divide-x divide-[var(--border-hairline)] rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] text-xs tabular-nums">
@@ -161,68 +158,14 @@ function PerpChart({ perp }: { perp: PerpMarketState }) {
         </div>
       }
     >
-      <svg
-        role="img"
-        aria-label={`${perp.marketId} live mark price chart currently $${perp.markPrice.toFixed(2)}`}
-        viewBox={`0 0 ${w} ${h}`}
-        className="h-[210px] sm:h-[232px] w-full overflow-visible"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
-          </linearGradient>
-        </defs>
-
-        {/* Subtle 1px horizontal gridlines & price axis */}
-        {gridLevels.map((g, idx) => (
-          <g key={idx}>
-            <line
-              x1={padLeft}
-              y1={g.y}
-              x2={w - padRight}
-              y2={g.y}
-              stroke="var(--border-hairline)"
-              strokeWidth="1"
-            />
-            <text
-              x={w - padRight + 8}
-              y={g.y + 3.5}
-              fill="var(--text-muted)"
-              fontSize="10"
-              fontFamily="var(--font-mono)"
-            >
-              ${g.price >= 1000 ? g.price.toFixed(0) : g.price.toFixed(2)}
-            </text>
-          </g>
-        ))}
-
-        {/* Live mark price dashed hairline */}
-        <line
-          x1={padLeft}
-          y1={lastPt.y}
-          x2={w - padRight}
-          y2={lastPt.y}
-          stroke="var(--border-strong)"
-          strokeWidth="1"
-          strokeDasharray="3 4"
-        />
-
-        {/* Area fill & price stroke */}
-        <path d={areaD} fill={`url(#${gradId})`} />
-        <path
-          d={pathD}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Live terminal point */}
-        <circle cx={lastPt.x} cy={lastPt.y} r="6" fill={strokeColor} opacity="0.2" />
-        <circle cx={lastPt.x} cy={lastPt.y} r="3" fill={strokeColor} />
-      </svg>
+      <InteractiveChartSvg
+        points={chartPoints}
+        ariaLabel={`${perp.marketId} live mark price chart currently $${perp.markPrice.toFixed(2)}`}
+        heightClassName="h-[225px] sm:h-[245px]"
+        strokeColor={strokeColor}
+        formatYTick={(v) => `$${v >= 1000 ? v.toFixed(0) : v.toFixed(2)}`}
+        onHoverIndexChange={setHoverIdx}
+      />
     </ChartWrapper>
   );
 }
@@ -236,9 +179,7 @@ function PerpsContent() {
     setState,
     backendLive,
     activeWallet,
-    activeMode,
-    demoUnlocked,
-    setDemoModalOpen,
+    isAuthenticated,
     setCollateralModalOpen,
     authedPost,
     web2User,
@@ -307,18 +248,14 @@ function PerpsContent() {
   const spreadBps = bestBid > 0 ? ((bestAsk - bestBid) / bestBid) * 10_000 : 0;
 
   async function handleOpenPerp() {
-    if (!Number.isFinite(marginNum) || marginNum < 5) {
+    if (marginUsd.trim() === "" || !Number.isFinite(marginNum) || marginNum < 5) {
       showToast("err", "Minimum perpetual margin is $5.00 USDC");
       return;
     }
-    if (activeMode === "DEMO" && !demoUnlocked) {
-      setDemoModalOpen(true);
-      return;
-    }
     const curBal = state.user?.account.balanceUsd ?? 0;
-    if (backendLive && activeMode === "DEVNET_LIVE" && curBal < marginNum) {
+    if (backendLive && isAuthenticated && curBal < marginNum) {
       setCollateralModalOpen(true);
-      showToast("err", "Deposit Devnet SOL collateral first to open a Real Devnet perp");
+      showToast("err", `Insufficient balance ($${curBal.toFixed(2)} available, $${marginNum.toFixed(2)} needed). Deposit collateral first.`);
       return;
     }
     setBusy(true);
@@ -422,7 +359,13 @@ function PerpsContent() {
 
   const openPerps = (state.user?.perpPositions || []).filter((p) => !p.closed);
   const availableBalance = state.user?.account.balanceUsd ?? 0;
-  const marginInvalid = !Number.isFinite(marginNum) || marginNum < 5;
+  const marginInvalid = marginUsd.trim() === "" || !Number.isFinite(marginNum) || marginNum < 5;
+  const marginError =
+    marginUsd.trim() === ""
+      ? "Enter a margin amount (min $5.00)"
+      : marginInvalid
+      ? "Minimum perpetual margin is $5.00 USDC"
+      : null;
   const tpNum = tpPrice ? Number(tpPrice) : null;
   const slNum = slPrice ? Number(slPrice) : null;
   const tpError =
@@ -439,9 +382,8 @@ function PerpsContent() {
       (side === "SHORT" && slNum <= perp.markPrice))
       ? `Must be ${side === "LONG" ? "below" : "above"} $${perp.markPrice.toFixed(2)}`
       : null;
-  const needsDemoUnlock = activeMode === "DEMO" && !demoUnlocked;
   const needsDeposit =
-    backendLive && activeMode === "DEVNET_LIVE" && !marginInvalid && availableBalance < marginNum;
+    backendLive && isAuthenticated && !marginInvalid && availableBalance < marginNum;
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
@@ -815,8 +757,8 @@ function PerpsContent() {
               kicker="ORDER TICKET"
               title={perp.marketId}
               action={
-                <Badge variant={activeMode === "DEMO" ? "warn" : "sage"} dot>
-                  {activeMode === "DEMO" ? "Demo" : "Devnet"}
+                <Badge variant="sage" dot>
+                  Solana Devnet
                 </Badge>
               }
             />
@@ -850,9 +792,7 @@ function PerpsContent() {
               <Input
                 id="perp-margin-input"
                 type="number"
-                min={5}
-                step="5"
-                label="Collateral Margin"
+                label="Collateral Margin (Any amount ≥ $5)"
                 labelRight={
                   <span className="font-mono">
                     Notional ${notionalUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
@@ -863,7 +803,7 @@ function PerpsContent() {
                 mono
                 value={marginUsd}
                 onChange={(e) => setMarginUsd(e.target.value)}
-                error={marginInvalid ? "Minimum perpetual margin is $5.00 USDC." : null}
+                error={marginError}
               />
               <div className="grid grid-cols-4 gap-1.5">
                 {[25, 50, 100, 250].map((v) => (
@@ -937,17 +877,7 @@ function PerpsContent() {
             </div>
 
             {/* Contextual Account Gate Banner */}
-            {needsDemoUnlock ? (
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--warn-color)]/30 bg-[var(--warn-bg)] px-3 py-2.5 text-xs">
-                <span className="flex items-center gap-1.5 text-[var(--warn-color)] font-medium">
-                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                  Demo Mode locked (2.5 SOL)
-                </span>
-                <Button variant="primary" size="sm" onClick={() => setDemoModalOpen(true)}>
-                  Unlock
-                </Button>
-              </div>
-            ) : needsDeposit ? (
+            {needsDeposit && (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--no-color)]/30 bg-[var(--no-bg)] px-3 py-2.5 text-xs">
                 <span className="text-[var(--no-color)] font-medium tabular-nums">
                   Balance ${availableBalance.toFixed(2)} &lt; ${marginNum.toFixed(2)}
@@ -956,7 +886,7 @@ function PerpsContent() {
                   Deposit
                 </Button>
               </div>
-            ) : null}
+            )}
 
             {/* Primary Order Execution Button */}
             <Button

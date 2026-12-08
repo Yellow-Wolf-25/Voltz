@@ -16,6 +16,8 @@ interface HedgedEarnVault {
   totalApyPct: number;
   hedgeRatio: string;
   riskTier: "Low" | "Moderate";
+  apyKind?: "LIVE_ENGINE" | "SIMULATED_DEVNET";
+  apyBasisNote?: string;
   realTvlUsd: number;
   userDepositedUsd: number;
   userAccruedYieldUsd: number;
@@ -42,13 +44,23 @@ function earnTileGradient(symbol: string): React.CSSProperties {
 }
 
 export function StockEarnVaultsPanel() {
-  const { activeWallet, activeMode, authedPost, refreshState, setCollateralModalOpen, showToast } =
-    useVolt();
+  const {
+    state,
+    activeWallet,
+    isAuthenticated,
+    activeMode,
+    authedPost,
+    refreshState,
+    setCollateralModalOpen,
+    showToast,
+  } = useVolt();
   const [sector, setSector] = useState<"ALL" | "EQUITIES" | "CRYPTO">("ALL");
   const [vaults, setVaults] = useState<HedgedEarnVault[]>([]);
   const [totalRealTvlUsd, setTotalRealTvlUsd] = useState(0);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | null>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
 
   const fetchVaults = useCallback(async () => {
     try {
@@ -76,11 +88,20 @@ export function StockEarnVaultsPanel() {
   }, [fetchVaults]);
 
   const handleAction = async (vaultId: string, action: "deposit" | "withdraw") => {
-    const amt = Number(amounts[vaultId] || "50");
+    const rawStr = (amounts[vaultId] ?? "").trim();
+    const amt = Number(rawStr === "" ? "50" : rawStr);
     if (!Number.isFinite(amt) || amt < 1) {
+      setFieldErrors((prev) => ({ ...prev, [vaultId]: "Minimum amount is $1.00 USD" }));
       showToast("err", "Minimum amount is $1.00 USD");
       return;
     }
+    if (action === "deposit" && isAuthenticated && amt > availableBalance + 1e-6) {
+      const msg = `Exceeds available balance ($${availableBalance.toFixed(2)})`;
+      setFieldErrors((prev) => ({ ...prev, [vaultId]: msg }));
+      showToast("err", msg);
+      return;
+    }
+    setFieldErrors((prev) => ({ ...prev, [vaultId]: null }));
     setBusyId(`${action}:${vaultId}`);
     try {
       const res = await authedPost(`/api/v2/earn/${action}`, { vaultId, amountUsd: amt });
@@ -163,10 +184,10 @@ export function StockEarnVaultsPanel() {
                   </div>
                   <div className="text-right tabular-nums">
                     <div className="font-mono text-base font-semibold text-[var(--yes-color)]">
-                      {v.totalApyPct.toFixed(1)}%
+                      {v.totalApyPct.toFixed(2)}%
                     </div>
                     <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                      Est. APY
+                      {v.apyKind === "LIVE_ENGINE" ? "Live Engine APY" : "Est. Devnet APY"}
                     </div>
                   </div>
                 </div>
@@ -177,10 +198,15 @@ export function StockEarnVaultsPanel() {
                     <span>{v.strategyLabel}</span>
                   </div>
                   <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
-                    <span>Funding {v.fundingApyPct.toFixed(1)}%</span>
-                    <span>Fees {v.feeApyPct.toFixed(1)}%</span>
+                    <span>Funding {v.fundingApyPct.toFixed(2)}%</span>
+                    <span>Realized Fees {v.feeApyPct.toFixed(2)}%</span>
                     <span>{v.hedgeRatio}</span>
                   </div>
+                  {v.apyBasisNote && (
+                    <div className="pt-0.5 text-[10px] text-[var(--text-muted)] leading-snug">
+                      {v.apyBasisNote}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
@@ -207,14 +233,16 @@ export function StockEarnVaultsPanel() {
               <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
                 <Input
                   type="number"
-                  min={1}
-                  step="10"
                   prefix="$"
                   suffix="USD"
                   mono
                   placeholder="50"
                   value={amounts[v.id] ?? ""}
-                  onChange={(e) => setAmounts((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                  onChange={(e) => {
+                    setAmounts((prev) => ({ ...prev, [v.id]: e.target.value }));
+                    setFieldErrors((prev) => ({ ...prev, [v.id]: null }));
+                  }}
+                  error={fieldErrors[v.id] ?? null}
                   aria-label={`Amount for ${v.symbol} vault`}
                 />
                 <div className="grid grid-cols-2 gap-2">
@@ -246,7 +274,7 @@ export function StockEarnVaultsPanel() {
                     onClick={() => setCollateralModalOpen(true)}
                     className="w-full text-center text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--volt-text-accent)] underline underline-offset-4 cursor-pointer"
                   >
-                    Deposit {v.symbol} SPL Mint or Swap SOL → USDC
+                    Deposit {v.symbol} or USDC Collateral
                   </button>
                 )}
               </div>

@@ -27,6 +27,7 @@ import {
   AuthSessionPayload,
   SlidingWindowLimiter,
   assertFinitePositive,
+  deriveDeterministicPrivyWallet,
   isValidSolanaPubkey,
   logSecurityEvent,
   sanitizeOptionalEmail,
@@ -544,6 +545,12 @@ export interface PersistedSnapshot {
   perpPositions: PerpPositionState[];
   restingOrders: RestingLimitOrder[];
   roundHistory: RoundHistoryItem[];
+  privyDidBindings?: Array<[string, string]>;
+  catalystPositions?: CatalystPositionState[];
+  comboPositions?: ComboTicket[];
+  subAccountCreditedLamports?: Array<[string, number]>;
+  subAccountCreditedSplRaw?: Array<[string, string]>;
+  moduleSnapshots?: Record<string, unknown>;
   demoVault: {
     totalAssetsUsd: number;
     totalShares: number;
@@ -599,6 +606,12 @@ export class VoltEngine {
   private subAccountCreditedLamports = new Map<string, number>();
   private subAccountCreditedSplRaw = new Map<string, bigint>();
   private externalLockedUsdProviders: Array<(mode: AccountMode) => number> = [];
+  private privyDidToWallet = new Map<string, string>();
+  private persistenceModules = new Map<
+    string,
+    { dump: () => unknown; load: (data: unknown) => void }
+  >();
+  private pendingModuleSnapshots: Record<string, unknown> = {};
 
   private lpBenchmarkSeries: LpBenchmarkPoint[] = [];
   private startedAtMs = Date.now();
@@ -4160,7 +4173,81 @@ export class VoltEngine {
     this.persistDirty = true;
   }
 
+  public registerPersistenceModule(
+    key: string,
+    handlers: { dump: () => unknown; load: (data: unknown) => void }
+  ): void {
+    this.persistenceModules.set(key, handlers);
+    if (Object.prototype.hasOwnProperty.call(this.pendingModuleSnapshots, key)) {
+      try {
+        handlers.load(this.pendingModuleSnapshots[key]);
+      } catch (e) {
+        logSecurityEvent("PERSIST_MODULE_HYDRATE_ERROR", {
+          key,
+          error: (e as Error).message,
+        });
+      }
+      delete this.pendingModuleSnapshots[key];
+    }
+  }
+
+  public resolveOrBindPrivyWallet(params: {
+    privyDid: string;
+    preferredSolanaWallet?: string;
+    emailOrSocial?: string;
+  }): WalletAccount {
+    const cleanDid = String(params.privyDid || "").trim();
+    if (!cleanDid.startsWith("did:privy:")) {
+      throw new HttpStatusError(400, "Invalid Privy DID");
+    }
+
+    let boundWallet = this.privyDidToWallet.get(cleanDid);
+    if (!boundWallet) {
+      const candidate =
+        params.preferredSolanaWallet && isValidSolanaPubkey(params.preferredSolanaWallet.trim())
+          ? params.preferredSolanaWallet.trim()
+          : null;
+      const alreadyBoundToOther =
+        candidate !== null &&
+        Array.from(this.privyDidToWallet.entries()).some(
+          ([did, w]) => w === candidate && did !== cleanDid
+        );
+      boundWallet =
+        candidate && !alreadyBoundToOther
+          ? candidate
+          : deriveDeterministicPrivyWallet(cleanDid);
+      this.privyDidToWallet.set(cleanDid, boundWallet);
+    }
+
+    const acc = this.getOrCreateAuthenticatedWallet(
+      boundWallet,
+      sanitizeOptionalEmail(params.emailOrSocial)
+    );
+    if (acc.activeMode !== "DEVNET_LIVE") {
+      acc.activeMode = "DEVNET_LIVE";
+      acc.balanceUsd = acc.liveBalanceUsd;
+    }
+    this.markDirty();
+    return acc;
+  }
+
+  public getPersistedSnapshot(): PersistedSnapshot {
+    return this.buildPersistedSnapshot();
+  }
+
   private buildPersistedSnapshot(): PersistedSnapshot {
+    const moduleSnapshots: Record<string, unknown> = { ...this.pendingModuleSnapshots };
+    for (const [key, handlers] of this.persistenceModules.entries()) {
+      try {
+        moduleSnapshots[key] = handlers.dump();
+      } catch (e) {
+        logSecurityEvent("PERSIST_MODULE_DUMP_ERROR", {
+          key,
+          error: (e as Error).message,
+        });
+      }
+    }
+
     return {
       version: 2,
       savedAtMs: Date.now(),
@@ -4171,6 +4258,14 @@ export class VoltEngine {
       perpPositions: this.perpPositions.slice(0, 2000),
       restingOrders: this.restingOrders,
       roundHistory: this.roundHistory,
+      privyDidBindings: Array.from(this.privyDidToWallet.entries()),
+      catalystPositions: this.catalystPositions.slice(0, 2000),
+      comboPositions: this.comboPositions.slice(0, 2000),
+      subAccountCreditedLamports: Array.from(this.subAccountCreditedLamports.entries()),
+      subAccountCreditedSplRaw: Array.from(this.subAccountCreditedSplRaw.entries()).map(
+        ([k, v]) => [k, v.toString()] as [string, string]
+      ),
+      moduleSnapshots,
       demoVault: {
         totalAssetsUsd: this.demoVault.totalAssetsUsd,
         totalShares: this.demoVault.totalShares,
@@ -4222,6 +4317,31 @@ export class VoltEngine {
     this.perpPositions = raw.perpPositions || [];
     this.restingOrders = raw.restingOrders || [];
     this.roundHistory = raw.roundHistory || [];
+    this.catalystPositions = Array.isArray(raw.catalystPositions) ? raw.catalystPositions : [];
+    this.comboPositions = Array.isArray(raw.comboPositions) ? raw.comboPositions : [];
+    this.privyDidToWallet = new Map(raw.privyDidBindings || []);
+    this.subAccountCreditedLamports = new Map(raw.subAccountCreditedLamports || []);
+    this.subAccountCreditedSplRaw = new Map(
+      (raw.subAccountCreditedSplRaw || []).map(([k, v]) => [k, BigInt(v || "0")] as [string, bigint])
+    );
+
+    if (raw.moduleSnapshots && typeof raw.moduleSnapshots === "object") {
+      for (const [key, data] of Object.entries(raw.moduleSnapshots)) {
+        const mod = this.persistenceModules.get(key);
+        if (mod) {
+          try {
+            mod.load(data);
+          } catch (e) {
+            logSecurityEvent("PERSIST_MODULE_LOAD_ERROR", {
+              key,
+              error: (e as Error).message,
+            });
+          }
+        } else {
+          this.pendingModuleSnapshots[key] = data;
+        }
+      }
+    }
 
     const stripLegacySeed = (pool: ModeVaultPool) => {
       const userSharesSum = Array.from(pool.sharesByWallet.values()).reduce((a, b) => a + b, 0);

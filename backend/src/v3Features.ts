@@ -72,6 +72,8 @@ export interface HedgedEarnVaultConfig {
   totalApyPct: number;
   hedgeRatio: string;
   riskTier: "Low" | "Moderate";
+  apyKind: "LIVE_ENGINE" | "SIMULATED_DEVNET";
+  apyBasisNote: string;
 }
 
 export interface HedgedEarnPosition {
@@ -91,11 +93,13 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "NVIDIA Tokenized Equity Vault",
     sector: "EQUITIES",
     strategyLabel: "1x Spot NVDAx + 1x Short Perp Funding Capture",
-    fundingApyPct: 18.4,
-    feeApyPct: 3.2,
-    totalApyPct: 21.6,
+    fundingApyPct: 14.2,
+    feeApyPct: 0,
+    totalApyPct: 14.2,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Moderate",
+    apyKind: "SIMULATED_DEVNET",
+    apyBasisNote: "Oracle-implied equity funding parameter (Solana Devnet) + realized LP fees",
   },
   {
     id: "EARN-TSLAX",
@@ -103,11 +107,13 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "Tesla Tokenized Equity Vault",
     sector: "EQUITIES",
     strategyLabel: "1x Spot TSLAx + 1x Short Perp Funding Capture",
-    fundingApyPct: 24.1,
-    feeApyPct: 4.1,
-    totalApyPct: 28.2,
+    fundingApyPct: 18.6,
+    feeApyPct: 0,
+    totalApyPct: 18.6,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Moderate",
+    apyKind: "SIMULATED_DEVNET",
+    apyBasisNote: "Oracle-implied equity funding parameter (Solana Devnet) + realized LP fees",
   },
   {
     id: "EARN-AAPLX",
@@ -115,11 +121,13 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "Apple Tokenized Equity Vault",
     sector: "EQUITIES",
     strategyLabel: "1x Spot AAPLx + 1x Short Perp Funding Capture",
-    fundingApyPct: 9.8,
-    feeApyPct: 1.9,
-    totalApyPct: 11.7,
+    fundingApyPct: 8.4,
+    feeApyPct: 0,
+    totalApyPct: 8.4,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Low",
+    apyKind: "SIMULATED_DEVNET",
+    apyBasisNote: "Oracle-implied equity funding parameter (Solana Devnet) + realized LP fees",
   },
   {
     id: "EARN-SOL",
@@ -127,11 +135,13 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "Solana Delta-Neutral Funding Vault",
     sector: "CRYPTO",
     strategyLabel: "1x Spot SOL + 1x Short SOL-PERP Funding Capture",
-    fundingApyPct: 15.6,
-    feeApyPct: 3.8,
-    totalApyPct: 19.4,
+    fundingApyPct: 8.76,
+    feeApyPct: 0,
+    totalApyPct: 8.76,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Low",
+    apyKind: "LIVE_ENGINE",
+    apyBasisNote: "Live annualized SOL-PERP funding rate + realized vault fee velocity",
   },
   {
     id: "EARN-ETH",
@@ -139,11 +149,13 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "Ethereum Delta-Neutral Funding Vault",
     sector: "CRYPTO",
     strategyLabel: "1x Spot ETH + 1x Short ETH-PERP Funding Capture",
-    fundingApyPct: 11.2,
-    feeApyPct: 2.5,
-    totalApyPct: 13.7,
+    fundingApyPct: 7.45,
+    feeApyPct: 0,
+    totalApyPct: 7.45,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Low",
+    apyKind: "LIVE_ENGINE",
+    apyBasisNote: "Live annualized ETH-PERP funding rate + realized vault fee velocity",
   },
   {
     id: "EARN-BTC",
@@ -151,13 +163,56 @@ const HEDGED_VAULT_CATALOG: readonly HedgedEarnVaultConfig[] = Object.freeze([
     name: "Bitcoin Delta-Neutral Funding Vault",
     sector: "CRYPTO",
     strategyLabel: "1x Spot BTC + 1x Short BTC-PERP Funding Capture",
-    fundingApyPct: 10.4,
-    feeApyPct: 2.1,
-    totalApyPct: 12.5,
+    fundingApyPct: 6.57,
+    feeApyPct: 0,
+    totalApyPct: 6.57,
     hedgeRatio: "1.00x Delta-Neutral",
     riskTier: "Low",
+    apyKind: "LIVE_ENGINE",
+    apyBasisNote: "Live annualized BTC-PERP funding rate + realized vault fee velocity",
   },
 ]);
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function computeLiveVaultCatalog(engine: VoltEngine): HedgedEarnVaultConfig[] {
+  const st = engine.getFullState();
+  const realizedFeeApy = round2(Math.max(0, st.lpVault.estimatedAprPct || 0));
+  const perpByAsset = new Map(
+    st.perpMarkets.map((p) => [p.marketId.split("-")[0].toUpperCase(), p])
+  );
+
+  return HEDGED_VAULT_CATALOG.map((cfg) => {
+    if (cfg.sector === "CRYPTO") {
+      const perp = perpByAsset.get(cfg.symbol.toUpperCase());
+      const liveAnnualizedFunding = perp
+        ? round2(
+            Math.max(
+              4.2,
+              Math.min(65, Math.abs(perp.fundingRateHourlyPct) * 24 * 365)
+            )
+          )
+        : cfg.fundingApyPct;
+      return {
+        ...cfg,
+        fundingApyPct: liveAnnualizedFunding,
+        feeApyPct: realizedFeeApy,
+        totalApyPct: round2(liveAnnualizedFunding + realizedFeeApy),
+        apyKind: "LIVE_ENGINE",
+        apyBasisNote: `Live annualized ${cfg.symbol}-PERP funding (${liveAnnualizedFunding.toFixed(2)}%) + realized LP fees (${realizedFeeApy.toFixed(2)}%)`,
+      };
+    }
+    return {
+      ...cfg,
+      feeApyPct: realizedFeeApy,
+      totalApyPct: round2(cfg.fundingApyPct + realizedFeeApy),
+      apyKind: "SIMULATED_DEVNET",
+      apyBasisNote: `Oracle-implied Devnet equity carry (${cfg.fundingApyPct.toFixed(1)}%) + realized LP fees (${realizedFeeApy.toFixed(2)}%)`,
+    };
+  });
+}
 
 // ============================================================================
 // 4. Odds Threshold Alerts
@@ -202,6 +257,30 @@ export class V3FeatureStore {
         }
       }
       return round6(earnPrincipal - activeLoans);
+    });
+
+    this.engine.registerPersistenceModule("v3Features", {
+      dump: () => ({
+        loans: this.loans.slice(0, 1000),
+        autoExitRules: this.autoExitRules.slice(0, 1000),
+        earnPositions: Array.from(this.earnPositions.entries()),
+        alerts: this.alerts.slice(0, 1000),
+      }),
+      load: (raw) => {
+        if (!raw || typeof raw !== "object") return;
+        const data = raw as {
+          loans?: PredictionCreditLoan[];
+          autoExitRules?: OddsAutoExitRule[];
+          earnPositions?: Array<[string, HedgedEarnPosition]>;
+          alerts?: OddsAlertRule[];
+        };
+        if (Array.isArray(data.loans)) this.loans = data.loans;
+        if (Array.isArray(data.autoExitRules)) this.autoExitRules = data.autoExitRules;
+        if (Array.isArray(data.earnPositions)) {
+          this.earnPositions = new Map(data.earnPositions);
+        }
+        if (Array.isArray(data.alerts)) this.alerts = data.alerts;
+      },
     });
   }
 
@@ -365,9 +444,10 @@ export class V3FeatureStore {
     }
 
     // 3. Accrue live funding yield on real Hold-to-Earn deposits
+    const liveCatalog = computeLiveVaultCatalog(this.engine);
     for (const pos of this.earnPositions.values()) {
       if (pos.depositedUsd <= 0) continue;
-      const cfg = HEDGED_VAULT_CATALOG.find((v) => v.id === pos.vaultId);
+      const cfg = liveCatalog.find((v) => v.id === pos.vaultId);
       if (!cfg) continue;
       const dtSec = Math.max(0, (now - pos.lastAccrualMs) / 1000);
       if (dtSec <= 0) continue;
@@ -381,10 +461,11 @@ export class V3FeatureStore {
 
   public getEarnVaultSummary(wallet?: string, mode: AccountMode = "DEVNET_LIVE") {
     const now = Date.now();
+    const liveCatalog = computeLiveVaultCatalog(this.engine);
     // Accrue up to now
     for (const pos of this.earnPositions.values()) {
       if (pos.depositedUsd <= 0) continue;
-      const cfg = HEDGED_VAULT_CATALOG.find((v) => v.id === pos.vaultId);
+      const cfg = liveCatalog.find((v) => v.id === pos.vaultId);
       if (!cfg) continue;
       const dtSec = Math.max(0, (now - pos.lastAccrualMs) / 1000);
       if (dtSec > 0) {
@@ -396,7 +477,7 @@ export class V3FeatureStore {
       }
     }
 
-    return HEDGED_VAULT_CATALOG.map((cfg) => {
+    return liveCatalog.map((cfg) => {
       let realTvlUsd = 0;
       let userDepositedUsd = 0;
       let userAccruedYieldUsd = 0;
@@ -506,7 +587,11 @@ export class V3FeatureStore {
 // Register V3 Routes on `/api/v2` Router
 // ============================================================================
 
-export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureStore {
+export function registerV3Routes(
+  router: Router,
+  engine: VoltEngine,
+  onMutate?: () => void
+): V3FeatureStore {
   const store = new V3FeatureStore(engine);
   store.startBackgroundEvaluator();
 
@@ -574,6 +659,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
         repaidAtMs: null,
       };
       store.loans.unshift(loan);
+      onMutate?.();
       res.json({ ok: true, loan, account: acc });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -605,6 +691,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
       acc.balanceUsd = acc.activeMode === "DEMO" ? acc.demoBalanceUsd : acc.liveBalanceUsd;
       loan.status = "REPAID";
       loan.repaidAtMs = Date.now();
+      onMutate?.();
       res.json({ ok: true, loan, account: acc });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -701,6 +788,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
         triggerSummary: null,
       };
       store.autoExitRules.unshift(rule);
+      onMutate?.();
       res.json({ ok: true, rule });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -717,6 +805,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
       return;
     }
     rule.status = "CANCELLED";
+    onMutate?.();
     res.json({ ok: true, rule });
   });
 
@@ -739,6 +828,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
         String(vaultId || ""),
         Number(amountUsd)
       );
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -760,6 +850,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
         String(vaultId || ""),
         Number(amountUsd)
       );
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -775,6 +866,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
         String(vaultId || ""),
         Number(amountUsd)
       );
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -808,6 +900,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
       createdAtMs: Date.now(),
     };
     store.alerts.unshift(alert);
+    onMutate?.();
     res.json({ ok: true, alert });
   });
 
@@ -820,6 +913,7 @@ export function registerV3Routes(router: Router, engine: VoltEngine): V3FeatureS
       return;
     }
     store.alerts.splice(idx, 1);
+    onMutate?.();
     res.json({ ok: true });
   });
 

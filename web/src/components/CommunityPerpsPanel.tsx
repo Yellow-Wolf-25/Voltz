@@ -194,14 +194,17 @@ export function CommunityPerpsPanel() {
 
                 <Input
                   type="number"
-                  min={5}
-                  step="5"
                   prefix="$"
                   suffix="USD"
                   mono
                   placeholder="20"
                   value={margins[m.id] ?? ""}
                   onChange={(e) => setMargins((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                  error={
+                    (margins[m.id] ?? "").trim() !== "" && Number(margins[m.id]) < 5
+                      ? "Minimum margin is $5.00 USD"
+                      : null
+                  }
                   aria-label={`Margin for ${m.symbol}-PERP`}
                 />
 

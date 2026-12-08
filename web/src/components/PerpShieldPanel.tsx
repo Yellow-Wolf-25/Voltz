@@ -36,7 +36,15 @@ const WINDOW_TABS: Array<{ value: ShieldWindow; label: string }> = [
 ];
 
 export function PerpShieldPanel() {
-  const { state, activeWallet, authedPost, refreshState, showToast } = useVolt();
+  const {
+    state,
+    activeWallet,
+    isAuthenticated,
+    setCollateralModalOpen,
+    authedPost,
+    refreshState,
+    showToast,
+  } = useVolt();
 
   const [perpMarketId, setPerpMarketId] = useState<PerpMarketId>("SOL-PERP");
   const [perpSide, setPerpSide] = useState<"LONG" | "SHORT">("LONG");
@@ -98,24 +106,60 @@ export function PerpShieldPanel() {
     void fetchShields();
   }, [fetchShields]);
 
-  const parsedPerpMargin = Math.max(0, Number(perpMarginUsd) || 0);
-  const parsedShieldMargin = Math.max(0, Number(shieldMarginUsd) || 0);
-  const totalMargin = parsedPerpMargin + parsedShieldMargin;
-  const notionalUsd = parsedPerpMargin * perpLeverage;
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
+  const parsedPerpMargin = perpMarginUsd.trim() === "" ? NaN : Number(perpMarginUsd);
+  const parsedShieldMargin = shieldMarginUsd.trim() === "" ? NaN : Number(shieldMarginUsd);
+  const safePerpMargin = Number.isFinite(parsedPerpMargin) ? Math.max(0, parsedPerpMargin) : 0;
+  const safeShieldMargin = Number.isFinite(parsedShieldMargin) ? Math.max(0, parsedShieldMargin) : 0;
+  const totalMargin = safePerpMargin + safeShieldMargin;
+  const notionalUsd = safePerpMargin * perpLeverage;
   const shieldPrice = selectedRound
     ? shieldSide === "YES"
       ? selectedRound.yesPrice
       : selectedRound.noPrice
     : 0.5;
-  const estShieldPayout = shieldPrice > 0 ? parsedShieldMargin / shieldPrice : 0;
+  const estShieldPayout = shieldPrice > 0 ? safeShieldMargin / shieldPrice : 0;
 
-  const perpMarginError = parsedPerpMargin < 5 ? "Minimum $5.00 perp margin" : null;
-  const shieldMarginError = parsedShieldMargin < 1 ? "Minimum $1.00 shield collateral" : null;
+  const perpMarginError =
+    perpMarginUsd.trim() === ""
+      ? "Enter a perp margin amount (min $5.00)"
+      : !Number.isFinite(parsedPerpMargin) || parsedPerpMargin < 5
+      ? "Minimum perp margin is $5.00 USD"
+      : parsedPerpMargin > 50_000
+      ? "Maximum perp margin is $50,000 USD"
+      : null;
+
+  const shieldMarginError =
+    shieldMarginUsd.trim() === ""
+      ? "Enter a shield collateral amount (min $1.00)"
+      : !Number.isFinite(parsedShieldMargin) || parsedShieldMargin < 1
+      ? "Minimum shield collateral is $1.00 USDC"
+      : parsedShieldMargin > 25_000
+      ? "Maximum shield collateral is $25,000 USDC"
+      : null;
+
+  const insufficientBalance =
+    isAuthenticated &&
+    !perpMarginError &&
+    !shieldMarginError &&
+    totalMargin > availableBalance + 1e-6;
 
   const handleOpenShield = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (parsedPerpMargin < 5 || parsedShieldMargin < 1) {
-      showToast("err", "Minimum $5 perp margin and $1 Voltz Shield hedge margin required.");
+    if (perpMarginError) {
+      showToast("err", perpMarginError);
+      return;
+    }
+    if (shieldMarginError) {
+      showToast("err", shieldMarginError);
+      return;
+    }
+    if (insufficientBalance) {
+      setCollateralModalOpen(true);
+      showToast(
+        "err",
+        `Insufficient balance ($${availableBalance.toFixed(2)} available, $${totalMargin.toFixed(2)} needed). Deposit collateral first.`
+      );
       return;
     }
     setSubmitting(true);
@@ -123,10 +167,10 @@ export function PerpShieldPanel() {
       const res = await authedPost<{ shield?: VoltzShieldPosition }>("/api/v2/shield/open", {
         perpMarketId,
         perpSide,
-        perpMarginUsd: parsedPerpMargin,
+        perpMarginUsd: safePerpMargin,
         perpLeverage,
         shieldSeriesId,
-        shieldMarginUsd: parsedShieldMargin,
+        shieldMarginUsd: safeShieldMargin,
       });
       if (!res.ok || !res.shield) {
         throw new Error(res.error || "Could not execute 1-Click Voltz Shield");
@@ -167,7 +211,7 @@ export function PerpShieldPanel() {
           }
         />
 
-        <form onSubmit={handleOpenShield} className="space-y-5">
+        <form noValidate onSubmit={handleOpenShield} className="space-y-5">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Leg 1: Perpetual Position */}
             <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)]/60 p-4 space-y-4">
@@ -216,10 +260,7 @@ export function PerpShieldPanel() {
                 <Input
                   id="shield-perp-margin"
                   type="number"
-                  min={5}
-                  max={50000}
-                  step="5"
-                  label="Perp Margin"
+                  label="Perp Margin (Any amount ≥ $5)"
                   prefix="$"
                   suffix="USD"
                   mono
@@ -287,10 +328,7 @@ export function PerpShieldPanel() {
               <Input
                 id="shield-hedge-margin"
                 type="number"
-                min={1}
-                max={25000}
-                step="5"
-                label="Shield Collateral (Max Loss Capped)"
+                label="Shield Collateral (Any amount ≥ $1)"
                 prefix="$"
                 suffix="USDC"
                 mono
@@ -309,6 +347,23 @@ export function PerpShieldPanel() {
           </div>
 
           {/* Atomic Execution Bar */}
+          {insufficientBalance && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--no-color)]/45 bg-[var(--no-bg)] px-4 py-3 text-xs">
+              <span className="font-medium text-[var(--text-primary)]">
+                Combined margin (${totalMargin.toFixed(2)}) exceeds your available balance ($
+                {availableBalance.toFixed(2)}).
+              </span>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setCollateralModalOpen(true)}
+              >
+                Deposit Collateral
+              </Button>
+            </div>
+          )}
+
           <div className="flex flex-col items-stretch justify-between gap-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-elevated)] p-4 sm:flex-row sm:items-center">
             <div className="space-y-1 text-xs">
               <div className="flex flex-wrap items-center gap-2 text-[var(--text-primary)] font-medium tabular-nums">
@@ -317,7 +372,7 @@ export function PerpShieldPanel() {
                   ${totalMargin.toFixed(2)} USDC
                 </span>
                 <span className="text-[var(--text-muted)]">
-                  (${parsedPerpMargin.toFixed(0)} Perp + ${parsedShieldMargin.toFixed(0)} Shield)
+                  (${safePerpMargin.toFixed(2)} Perp + ${safeShieldMargin.toFixed(2)} Shield)
                 </span>
               </div>
               <p className="text-[var(--text-muted)]">

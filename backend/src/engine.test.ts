@@ -14,7 +14,7 @@ import {
 import { createVoltzApp } from "./index";
 import { AssetSymbol, OracleTick } from "./pyth";
 import { SolanaBridge } from "./solanaBridge";
-import { buildLoginMessage } from "./auth";
+import { buildLoginMessage, issueTestPrivyAccessToken } from "./auth";
 import { OFFICIAL_DEVNET_USDC_MINT } from "./splMints";
 import { V3FeatureStore } from "./v3Features";
 import { CommunityMarketManager, verifyTokenOracle } from "./communityMarkets";
@@ -1359,7 +1359,159 @@ async function runAcceptanceSuite() {
     );
   }
 
-  console.log("\n=== ALL 18 ACCEPTANCE, SECURITY & COMMUNITY MARKET TESTS PASSED! ===");
+  // =========================================================================
+  // Test 19: Cross-Device Privy Auth Canonical Wallet & Full V2/V3 Snapshot Persistence
+  // =========================================================================
+  {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevPrivyHmac = process.env.VOLTZ_ALLOW_TEST_PRIVY_HMAC;
+    process.env.NODE_ENV = "test";
+    process.env.VOLTZ_ALLOW_TEST_PRIVY_HMAC = "1";
+
+    const { engine, bridge } = createTestEngine();
+    const app = createVoltzApp(engine, bridge);
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const port = (srv.address() as { port: number }).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      const privyDid = "did:privy:crossdevice_test_user_001";
+      const jwt1 = issueTestPrivyAccessToken(privyDid);
+      const preferredWallet = Keypair.generate().publicKey.toBase58();
+
+      // Device 1 logs in via Privy
+      const login1 = await fetch(`${base}/api/auth/privy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: jwt1,
+          solanaWallet: preferredWallet,
+          emailOrSocial: "trader@voltz.test",
+        }),
+      });
+      assert.equal(login1.status, 200);
+      const j1 = (await login1.json()) as { ok: boolean; token: string; wallet: string };
+      assert.equal(j1.ok, true);
+      assert.equal(j1.wallet, preferredWallet);
+
+      // Deposit collateral via mocked sub-account sync
+      bridge.getSubAccountBalanceLamports = async () => ({
+        address: bridge.deriveUserDepositSubAccount(j1.wallet).address,
+        lamports: 10 * LAMPORTS_PER_SOL,
+        sol: 10,
+      });
+      await engine.syncSubAccountDeposit({ wallet: j1.wallet });
+
+      // Open prediction + perp + catalyst + V2 shield + V3 earn vault deposit
+      const tradeRes = await fetch(`${base}/api/trade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${j1.token}` },
+        body: JSON.stringify({ seriesId: "BTC-5M", side: "YES", marginUsd: 25, leverage: 1 }),
+      });
+      assert.equal(tradeRes.status, 200);
+
+      const catRes = await fetch(`${base}/api/v2/catalyst/open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${j1.token}` },
+        body: JSON.stringify({ marketId: "CAT-NVDA-EARNINGS", side: "YES", collateralUsd: 30 }),
+      });
+      assert.equal(catRes.status, 200);
+
+      const shieldRes = await fetch(`${base}/api/v2/shield/open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${j1.token}` },
+        body: JSON.stringify({
+          perpMarketId: "SOL-PERP",
+          perpSide: "LONG",
+          perpMarginUsd: 40,
+          perpLeverage: 5,
+          shieldSeriesId: "SOL-15M",
+          shieldMarginUsd: 12.5,
+        }),
+      });
+      assert.equal(shieldRes.status, 200);
+
+      const earnRes = await fetch(`${base}/api/v2/earn/deposit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${j1.token}` },
+        body: JSON.stringify({ vaultId: "EARN-SOL", amountUsd: 50 }),
+      });
+      assert.equal(earnRes.status, 200);
+
+      const snap = engine.getPersistedSnapshot();
+      const origBalance = engine.getFullState(j1.wallet).user!.account.liveBalanceUsd;
+
+      // Simulate server restart & fresh engine + router hydration from Neon/disk snapshot
+      const fresh = createTestEngine();
+      fresh.engine.applyPersistedSnapshot(snap);
+      const freshApp = createVoltzApp(fresh.engine, fresh.bridge);
+      const srv2 = http.createServer(freshApp);
+      await new Promise<void>((resolve) => srv2.listen(0, "127.0.0.1", resolve));
+      const port2 = (srv2.address() as { port: number }).port;
+      const base2 = `http://127.0.0.1:${port2}`;
+
+      try {
+        // Device 2 logs in with SAME Privy DID (even with a different/missing preferred wallet!)
+        const jwt2 = issueTestPrivyAccessToken(privyDid);
+        const login2 = await fetch(`${base2}/api/auth/privy`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accessToken: jwt2,
+            solanaWallet: Keypair.generate().publicKey.toBase58(),
+            emailOrSocial: "trader@voltz.test",
+          }),
+        });
+        assert.equal(login2.status, 200);
+        const j2 = (await login2.json()) as {
+          ok: boolean;
+          wallet: string;
+          account: { liveBalanceUsd: number };
+        };
+        assert.equal(j2.wallet, preferredWallet, "Second device must resolve exact canonical wallet");
+        assert.ok(
+          Math.abs(j2.account.liveBalanceUsd - origBalance) < 1e-4,
+          "Persisted balance must match across restart & devices"
+        );
+
+        const freshState = fresh.engine.getFullState(preferredWallet);
+        assert.ok((freshState.user?.positions.length ?? 0) >= 2, "Prediction positions must persist");
+        assert.ok((freshState.user?.perpPositions.length ?? 0) >= 1, "Perp positions must persist");
+
+        const shRes = await fetch(`${base2}/api/v2/shield/positions?wallet=${preferredWallet}`);
+        const shJson = (await shRes.json()) as { shields: unknown[] };
+        assert.equal(shJson.shields.length, 1, "Voltz Shield records must persist");
+
+        const evRes = await fetch(`${base2}/api/v2/earn/vaults?wallet=${preferredWallet}`);
+        const evJson = (await evRes.json()) as {
+          vaults: Array<{ id: string; userDepositedUsd: number; apyKind: string }>;
+        };
+        const solVault = evJson.vaults.find((v) => v.id === "EARN-SOL");
+        assert.ok(solVault && solVault.userDepositedUsd === 50, "Earn vault deposit must persist");
+        assert.equal(solVault?.apyKind, "LIVE_ENGINE", "Crypto vault APY must be marked LIVE_ENGINE");
+
+        const invAfterHydrate = fresh.engine.verifyAccountingInvariant("DEVNET_LIVE");
+        assert.equal(
+          invAfterHydrate.driftUsd,
+          0,
+          `Conservation drift after full V2/V3 snapshot hydration must be $0.000000, got ${invAfterHydrate.driftUsd}`
+        );
+
+        console.log(
+          `[PASS] Test 19: Cross-device Privy DID canonical wallet, decimal Shield ($12.50), full V2/V3 snapshot persistence & $0.000000 drift verified`
+        );
+      } finally {
+        srv2.close();
+      }
+    } finally {
+      srv.close();
+      process.env.NODE_ENV = prevNodeEnv;
+      process.env.VOLTZ_ALLOW_TEST_PRIVY_HMAC = prevPrivyHmac;
+    }
+  }
+
+  console.log("\n=== ALL 19 ACCEPTANCE, SECURITY & PERSISTENCE TESTS PASSED! ===");
 }
 
 runAcceptanceSuite().catch((err) => {

@@ -23,6 +23,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
     hint,
     mono = false,
     className = "",
+    type,
+    onChange,
+    min: _min,
+    max: _max,
+    step: _step,
     ...rest
   },
   ref
@@ -30,6 +35,29 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
   const autoId = useId();
   const inputId = id || autoId;
   const errorId = `${inputId}-error`;
+  const isNumeric = type === "number";
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isNumeric) {
+      onChange?.(e);
+      return;
+    }
+    const raw = e.target.value;
+    // Allow clearing the input completely, commas -> dots, strip $, spaces
+    const normalized = raw.replace(/,/g, ".").replace(/[\s$]/g, "");
+    if (normalized === "" || /^\d*\.?\d*$/.test(normalized)) {
+      if (normalized !== raw) {
+        const synthetic = {
+          ...e,
+          target: { ...e.target, value: normalized },
+          currentTarget: { ...e.currentTarget, value: normalized },
+        } as React.ChangeEvent<HTMLInputElement>;
+        onChange?.(synthetic);
+      } else {
+        onChange?.(e);
+      }
+    }
+  };
 
   return (
     <div className="space-y-1.5">
@@ -60,8 +88,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         <input
           ref={ref}
           id={inputId}
+          type={isNumeric ? "text" : type}
+          inputMode={isNumeric ? "decimal" : rest.inputMode}
+          autoComplete={isNumeric ? "off" : rest.autoComplete}
+          spellCheck={isNumeric ? false : rest.spellCheck}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? errorId : undefined}
+          onChange={handleInputChange}
           className={[
             "w-full min-w-0 bg-transparent px-3 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none",
             mono ? "font-mono tabular-nums" : "",
@@ -79,7 +112,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
       </div>
 
       {error ? (
-        <p id={errorId} role="alert" className="text-xs font-medium text-[var(--no-color)]">
+        <p id={errorId} role="alert" className="text-xs font-medium text-[var(--no-color)] leading-snug">
           {error}
         </p>
       ) : hint ? (

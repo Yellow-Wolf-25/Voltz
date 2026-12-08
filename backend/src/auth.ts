@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Request, Response, NextFunction } from "express";
-import { PublicKey } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import nacl from "tweetnacl";
 
 export interface AuthSessionPayload {
@@ -224,4 +224,160 @@ export function sanitizeOptionalEmail(val: unknown): string | undefined {
   if (typeof val !== "string") return undefined;
   const clean = val.trim().slice(0, 96);
   return clean.length > 0 ? clean : undefined;
+}
+
+// ============================================================================
+// Privy ES256 Access Token Verification & Deterministic Canonical Wallet
+// ============================================================================
+
+const DEFAULT_PRIVY_APP_ID = "cmx6e6re001ic0gl0hk8yglp2";
+
+interface CachedJwks {
+  keys: Array<Record<string, unknown>>;
+  fetchedAtMs: number;
+}
+
+const privyJwksCache = new Map<string, CachedJwks>();
+
+async function fetchPrivyJwks(appId: string, forceRefresh = false): Promise<Array<Record<string, unknown>>> {
+  const now = Date.now();
+  const cached = privyJwksCache.get(appId);
+  if (!forceRefresh && cached && now - cached.fetchedAtMs < 3_600_000) {
+    return cached.keys;
+  }
+  const url = `https://auth.privy.io/api/v1/apps/${encodeURIComponent(appId)}/jwks.json`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5_000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) {
+      throw new Error(`Privy JWKS HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as { keys?: Array<Record<string, unknown>> };
+    const keys = Array.isArray(json.keys) ? json.keys : [];
+    privyJwksCache.set(appId, { keys, fetchedAtMs: now });
+    return keys;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function deriveDeterministicPrivyWallet(privyDid: string): string {
+  const seed = crypto
+    .createHash("sha256")
+    .update(`voltz-privy-canonical-v1:${privyDid.trim()}`)
+    .digest();
+  return Keypair.fromSeed(seed).publicKey.toBase58();
+}
+
+export function issueTestPrivyAccessToken(privyDid: string, appId?: string): string {
+  const resolvedAppId = (
+    appId ||
+    process.env.PRIVY_APP_ID ||
+    process.env.NEXT_PUBLIC_PRIVY_APP_ID ||
+    DEFAULT_PRIVY_APP_ID
+  ).trim();
+  const headerB64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" }), "utf8").toString("base64url");
+  const payloadB64 = Buffer.from(
+    JSON.stringify({
+      iss: "privy.io",
+      aud: resolvedAppId,
+      sub: privyDid,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", AUTH_SECRET)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest("base64url");
+  return `${headerB64}.${payloadB64}.${sig}`;
+}
+
+export async function verifyPrivyAccessToken(params: {
+  accessToken: string;
+  appId?: string;
+}): Promise<{ ok: boolean; privyDid?: string; error?: string }> {
+  const appId = (
+    params.appId ||
+    process.env.PRIVY_APP_ID ||
+    process.env.NEXT_PUBLIC_PRIVY_APP_ID ||
+    DEFAULT_PRIVY_APP_ID
+  ).trim();
+  const raw = String(params.accessToken || "").trim();
+  const parts = raw.split(".");
+  if (parts.length !== 3) {
+    return { ok: false, error: "Malformed Privy access token" };
+  }
+  const [rawHeader, rawPayload, rawSig] = parts;
+
+  let header: { alg?: string; kid?: string };
+  let payload: { iss?: string; aud?: string | string[]; sub?: string; exp?: number };
+  try {
+    header = JSON.parse(Buffer.from(rawHeader, "base64url").toString("utf8"));
+    payload = JSON.parse(Buffer.from(rawPayload, "base64url").toString("utf8"));
+  } catch {
+    return { ok: false, error: "Invalid Privy JWT encoding" };
+  }
+
+  if (payload.iss !== "privy.io") {
+    return { ok: false, error: "Invalid Privy token issuer" };
+  }
+  const audMatch = Array.isArray(payload.aud)
+    ? payload.aud.includes(appId)
+    : payload.aud === appId;
+  if (!audMatch) {
+    return { ok: false, error: "Privy token audience mismatch" };
+  }
+  if (typeof payload.sub !== "string" || !payload.sub.startsWith("did:privy:")) {
+    return { ok: false, error: "Invalid Privy subject DID" };
+  }
+  if (!Number.isFinite(payload.exp) || Number(payload.exp) * 1000 <= Date.now()) {
+    return { ok: false, error: "Privy access token expired" };
+  }
+
+  // Deterministic offline unit-test path when explicitly enabled in tests
+  if (process.env.VOLTZ_ALLOW_TEST_PRIVY_HMAC === "1" && header.alg === "HS256") {
+    const expected = crypto
+      .createHmac("sha256", AUTH_SECRET)
+      .update(`${rawHeader}.${rawPayload}`)
+      .digest("base64url");
+    const a = Buffer.from(rawSig);
+    const b = Buffer.from(expected);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return { ok: true, privyDid: payload.sub };
+    }
+    return { ok: false, error: "Invalid test Privy HMAC signature" };
+  }
+
+  if (header.alg !== "ES256") {
+    return { ok: false, error: "Unsupported Privy token algorithm" };
+  }
+
+  try {
+    let keys = await fetchPrivyJwks(appId, false);
+    let jwk = header.kid ? keys.find((k) => k.kid === header.kid) : keys[0];
+    if (!jwk) {
+      keys = await fetchPrivyJwks(appId, true);
+      jwk = header.kid ? keys.find((k) => k.kid === header.kid) : keys[0];
+    }
+    if (!jwk) {
+      return { ok: false, error: "Matching Privy JWKS signing key not found" };
+    }
+    const pubKey = crypto.createPublicKey({ key: jwk as crypto.JsonWebKey, format: "jwk" });
+    const sigBuf = Buffer.from(rawSig, "base64url");
+    const valid = crypto.verify(
+      "sha256",
+      Buffer.from(`${rawHeader}.${rawPayload}`, "utf8"),
+      { key: pubKey, dsaEncoding: "ieee-p1363" },
+      sigBuf
+    );
+    if (!valid) {
+      return { ok: false, error: "Privy ES256 signature verification failed" };
+    }
+    return { ok: true, privyDid: payload.sub };
+  } catch (err) {
+    return { ok: false, error: `Privy verification error: ${(err as Error).message}` };
+  }
 }

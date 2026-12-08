@@ -29,12 +29,10 @@ export const VERIFIED_ORACLES: readonly VerifiedTokenOracle[] = Object.freeze([
   { symbol: "SOL", name: "Solana", feedId: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", fallbackPriceUsd: 75.0, sector: "CRYPTO" },
   { symbol: "BTC", name: "Bitcoin", feedId: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", fallbackPriceUsd: 96000.0, sector: "CRYPTO" },
   { symbol: "ETH", name: "Ethereum", feedId: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace", fallbackPriceUsd: 3500.0, sector: "CRYPTO" },
-  { symbol: "JUP", name: "Jupiter", feedId: "0a0408d619e9380abad35060f9192039ed5042fa6f82301d0e48bb52be830996", fallbackPriceUsd: 0.85, sector: "CRYPTO" },
   { symbol: "BONK", name: "Bonk", feedId: "72b021217ca3fe68922a19aaf990109cb9d84e9ad004b4d2025ad6f529314419", fallbackPriceUsd: 0.000032, sector: "CRYPTO" },
   { symbol: "WIF", name: "dogwifhat", feedId: "4ca4beeca86f0d164160323817a4e42b10010a724c2217c6ee41b54cd4cc61fc", fallbackPriceUsd: 2.45, sector: "CRYPTO" },
   { symbol: "PYTH", name: "Pyth Network", feedId: "0bbf28e9a841a1cc788f6a361b17ca072d0ea3098a1e5df1c3922d06719579ff", fallbackPriceUsd: 0.42, sector: "CRYPTO" },
   { symbol: "JTO", name: "Jito", feedId: "b43660a5f790c69354b0729a5ef9d50d68f1df92107540210b9cccba1f947cc2", fallbackPriceUsd: 3.15, sector: "CRYPTO" },
-  { symbol: "RAY", name: "Raydium", feedId: "91568baa8beb53db23eb3fb7f22c6e8bd303d103919e19733f2bb642d3e7987a", fallbackPriceUsd: 4.85, sector: "CRYPTO" },
   { symbol: "RENDER", name: "Render", feedId: "3d4a2bd9535be6ce8059d75eadeba507b043257321aa544717c56fa19b49e35d", fallbackPriceUsd: 7.6, sector: "CRYPTO" },
   { symbol: "HNT", name: "Helium", feedId: "649fdd7ec08e8e2a20f425729854e90293dcbe2376abc47197a14da6ff339756", fallbackPriceUsd: 6.2, sector: "CRYPTO" },
   { symbol: "LINK", name: "Chainlink", feedId: "8ac0c70fff57e9aefdf5edf44b51d62c2d433653cbb2cf5cc06bb115af00d221", fallbackPriceUsd: 18.4, sector: "CRYPTO" },
@@ -329,6 +327,73 @@ export class CommunityMarketManager {
         }
       }
       return round6(total);
+    });
+
+    this.engine.registerPersistenceModule("communityMarkets", {
+      dump: () => ({
+        predictions: Array.from(this.predictions.entries()),
+        perps: Array.from(this.perps.entries()),
+        perpPositions: this.perpPositions.slice(0, 1000),
+        autoDeletedHistory: this.autoDeletedHistory.slice(0, 50),
+      }),
+      load: (raw) => {
+        if (!raw || typeof raw !== "object") return;
+        const data = raw as {
+          predictions?: Array<[string, CommunityPredictionRecord]>;
+          perps?: Array<[string, CommunityPerpMarket]>;
+          perpPositions?: CommunityPerpPosition[];
+          autoDeletedHistory?: CommunityMarketManager["autoDeletedHistory"];
+        };
+        if (Array.isArray(data.predictions)) {
+          this.predictions = new Map(data.predictions);
+          for (const rec of this.predictions.values()) {
+            if (rec.status === "OPEN") {
+              registerDynamicCommunityPrediction({
+                id: rec.id,
+                category: "COMMUNITY",
+                title: rec.title,
+                subtitle: `Permissionless verified ${rec.oracleType} prediction market seeded with $${rec.seededLiquidityUsd.toFixed(0)} USDC LP bond.`,
+                ticker: rec.symbol,
+                yesPrice: 0.5,
+                noPrice: 0.5,
+                volumeUsd: rec.volumeUsd,
+                liquidityUsd: rec.remainingLiquidityUsd,
+                status: "OPEN",
+                resolutionSource: `${rec.oracleType} (${rec.oracleFeedOrMint})`,
+                resolutionTime: new Date(rec.sunsetAtMs).toISOString(),
+                disputeWindowHours: 24,
+                invalidRefundRule:
+                  "100% net collateral refund in USDC if the verified oracle feed halts >48h or market auto-sunsets due to inactivity.",
+                zeroLiquidation: true,
+                maxLossCapped: true,
+                autoSettleCurrency: "USDC",
+                communityMeta: {
+                  creatorWallet: rec.creatorWallet,
+                  oracleType: rec.oracleType,
+                  oracleFeedOrMint: rec.oracleFeedOrMint,
+                  referenceSpotUsd: rec.referenceSpotUsd,
+                  strikePriceUsd: rec.strikePriceUsd,
+                  seededLiquidityUsd: rec.seededLiquidityUsd,
+                  minVolumeToKeepUsd: rec.minVolumeToKeepUsd,
+                  sunsetAfterHours: rec.sunsetAfterHours,
+                  createdAtMs: rec.createdAtMs,
+                  lastActivityMs: rec.lastActivityMs,
+                  sunsetAtMs: rec.sunsetAtMs,
+                },
+              });
+            }
+          }
+        }
+        if (Array.isArray(data.perps)) {
+          this.perps = new Map(data.perps);
+        }
+        if (Array.isArray(data.perpPositions)) {
+          this.perpPositions = data.perpPositions;
+        }
+        if (Array.isArray(data.autoDeletedHistory)) {
+          this.autoDeletedHistory = data.autoDeletedHistory;
+        }
+      },
     });
   }
 
@@ -805,7 +870,8 @@ export class CommunityMarketManager {
 
 export function registerCommunityRoutes(
   router: Router,
-  engine: VoltEngine
+  engine: VoltEngine,
+  onMutate?: () => void
 ): CommunityMarketManager {
   const manager = new CommunityMarketManager(engine);
   manager.startAutoSweeper();
@@ -863,6 +929,7 @@ export function registerCommunityRoutes(
         sunsetAfterHours: body.sunsetAfterHours !== undefined ? Number(body.sunsetAfterHours) : undefined,
         minVolumeToKeepUsd: body.minVolumeToKeepUsd !== undefined ? Number(body.minVolumeToKeepUsd) : undefined,
       });
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -880,6 +947,7 @@ export function registerCommunityRoutes(
         marginUsd: Number(marginUsd),
         leverage: Number(leverage || 5),
       });
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -894,6 +962,7 @@ export function registerCommunityRoutes(
         req.auth!.wallet,
         String(positionId || "")
       );
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;
@@ -904,6 +973,7 @@ export function registerCommunityRoutes(
   router.post("/community/:id/delist", requireAuth, (req: Request, res: Response) => {
     try {
       const result = manager.delistByCreator(req.auth!.wallet, String(req.params.id || ""));
+      onMutate?.();
       res.json({ ok: true, ...result });
     } catch (e) {
       const status = e instanceof HttpStatusError ? e.statusCode : 400;

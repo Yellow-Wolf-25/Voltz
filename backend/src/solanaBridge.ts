@@ -255,7 +255,7 @@ export class SolanaBridge {
   }> {
     if (!this.keeper || this.keeperBalanceSol < 0.01) {
       throw new Error(
-        "Devnet SPL test minter requires a funded keeper key, or deposit Official Circle Devnet USDC (4zMMC9...ncDU) from faucet.circle.com directly into your sub-account."
+        "Devnet SPL test minter requires a funded keeper key, or deposit Official Devnet USDC (4zMMC9...ncDU) directly into your sub-account."
       );
     }
     const sub = this.deriveUserDepositSubAccount(params.wallet);

@@ -35,5 +35,8 @@ export type { BadgeProps, BadgeVariant } from "./Badge";
 export { ChartWrapper } from "./ChartWrapper";
 export type { ChartWrapperProps } from "./ChartWrapper";
 
+export { InteractiveChartSvg } from "./InteractiveChartSvg";
+export type { InteractiveChartPoint, InteractiveChartSvgProps } from "./InteractiveChartSvg";
+
 export { Skeleton, SkeletonCard, SkeletonTable } from "./Skeleton";
 export type { SkeletonProps } from "./Skeleton";

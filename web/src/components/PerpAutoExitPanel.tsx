@@ -188,28 +188,32 @@ export function PerpAutoExitPanel() {
         <Input
           label="Trigger Odds (%)"
           type="number"
-          min={5}
-          max={95}
           suffix="%"
           mono
           value={thresholdPct}
           onChange={(e) => setThresholdPct(e.target.value)}
+          error={
+            thresholdPct.trim() === "" || Number(thresholdPct) < 5 || Number(thresholdPct) > 95
+              ? "Enter odds between 5% and 95%"
+              : null
+          }
         />
         <Input
           label="Anti-Whipsaw Hold (Ticks)"
           type="number"
-          min={1}
-          max={10}
           suffix="ticks"
           mono
           value={holdTicks}
           onChange={(e) => setHoldTicks(e.target.value)}
+          error={
+            holdTicks.trim() === "" || Number(holdTicks) < 1 || Number(holdTicks) > 10
+              ? "Enter 1 to 10 ticks"
+              : null
+          }
         />
         <Input
           label="Min Depth Guard ($)"
           type="number"
-          min={0}
-          step="500"
           prefix="$"
           mono
           value={minDepthUsd}

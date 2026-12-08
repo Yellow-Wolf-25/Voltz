@@ -1,24 +1,36 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   ExternalLink,
   Flame,
   GitBranch,
+  Plus,
   RotateCcw,
+  Scale,
+  Search,
   Share2,
+  ShieldCheck,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { BACKEND_URL, useVolt } from "@/context/VoltContext";
-import { AssetSymbol, MarketRoundState, TimeframeLabel } from "@/lib/types";
+import {
+  AssetSymbol,
+  CatalogMarket,
+  CatalystPosition,
+  MarketRoundState,
+  TimeframeLabel,
+} from "@/lib/types";
 import { computeClientOrderPreview } from "@/lib/mathClient";
-import { NewMarketsSection } from "@/components/NewMarketsSection";
 import { ComboTicketPanel } from "@/components/ComboTicketPanel";
 import { YieldBoostAlertsPanel } from "@/components/YieldBoostAlertsPanel";
+import { CreateCommunityMarketModal } from "@/components/CreateCommunityMarketModal";
 import { FlexCardPayload, PnlFlexModal } from "@/components/PnlFlexModal";
 import {
   Badge,
@@ -27,13 +39,21 @@ import {
   CardHeader,
   ChartWrapper,
   Input,
+  InteractiveChartPoint,
+  InteractiveChartSvg,
   SkeletonCard,
   Tabs,
 } from "@/components/ui";
 
-const SPARK_PM_AMM_PROGRAM_ID = "EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV";
+type UnifiedCategory =
+  | "ALL"
+  | "CRYPTO"
+  | "OPTIONS"
+  | "EQUITIES"
+  | "MACRO"
+  | "COMMUNITY";
 
-interface RouterVenueQuote {
+interface SmartRouteVenue {
   id: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM";
   label: string;
   avgPrice: number;
@@ -52,221 +72,360 @@ interface SmartRouterQuote {
   bestVenue: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM";
   priceImprovementBps: number;
   splitSummary: string;
-  allocations?: Array<{ id: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM"; label: string; pct: number }>;
+  allocations?: Array<{
+    id: "VOLTZ_CLOB" | "VOLTZ_PM_AMM" | "SPARK_PM_AMM";
+    label: string;
+    pct: number;
+  }>;
   sparkProgramId: string;
   sparkProgramDeployedOnDevnet: boolean;
-  venues: RouterVenueQuote[];
+  venues: SmartRouteVenue[];
 }
 
-function MarketTerminalChart({
-  market,
+const SPARK_PM_AMM_PROGRAM_ID = "EvWE8LGzzyZRDASKLnLBy9qZRuL8iaJYiPf2mRZh75yV";
+
+const FALLBACK_CATALOG_MARKETS: CatalogMarket[] = [
+  {
+    id: "CAT-NVDA-EARNINGS",
+    category: "CATALYST",
+    title: "NVDA post-earnings 24h move exceeds +7.5%?",
+    subtitle:
+      "Zero-liquidation options-style catalyst contract: max loss strictly capped at USDC collateral with gap protection.",
+    ticker: "NVDA",
+    yesPrice: 0.47,
+    noPrice: 0.53,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth Equity NVDA/USD feed & NASDAQ official closing print",
+    resolutionTime: "2026-11-20T21:05:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule:
+      "100% net collateral refund in USDC if earnings release is rescheduled >30 days.",
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "CRYPTO-BTC-120K",
+    category: "CRYPTO",
+    title: "Bitcoin (BTC) trades above $120,000 before quarter close?",
+    subtitle: "Zero-liquidation crypto milestone contract resolved via Pyth BTC/USD.",
+    ticker: "BTC",
+    yesPrice: 0.54,
+    noPrice: 0.46,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Pyth BTC/USD primary oracle feed",
+    resolutionTime: "2026-12-31T23:59:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: "100% net collateral refund in USDC if primary oracle halts >48h.",
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "IPO-STRIPE-VAL",
+    category: "IPO",
+    title: "Stripe debut market cap above $85B on IPO day?",
+    subtitle:
+      "Resolves YES if Stripe's official closing market cap on its first trading day is >= $85.0B.",
+    ticker: "STRIPE",
+    yesPrice: 0.62,
+    noPrice: 0.38,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "SEC Form S-1/424B4 final share count x Day-1 closing print",
+    resolutionTime: "2026-12-31T21:30:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: "100% net collateral refund in USDC if IPO does not occur by resolution date.",
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+  {
+    id: "MACRO-FED-RATE",
+    category: "MACRO",
+    title: "FOMC next meeting cuts target rate by >= 25 bps?",
+    subtitle: "Resolves YES if the FOMC lowers the federal funds target range by 25 bps or more.",
+    ticker: "FOMC",
+    yesPrice: 0.58,
+    noPrice: 0.42,
+    volumeUsd: 0,
+    liquidityUsd: 0,
+    status: "OPEN",
+    resolutionSource: "Federal Reserve Board official FOMC implementation note",
+    resolutionTime: "2026-12-18T19:00:00Z",
+    disputeWindowHours: 24,
+    invalidRefundRule: "100% net collateral refund in USDC if FOMC schedule is postponed >30 days.",
+    zeroLiquidation: true,
+    maxLossCapped: true,
+    autoSettleCurrency: "USDC",
+  },
+];
+
+function formatUtcShort(tsOrIso: number | string): string {
+  try {
+    const d = typeof tsOrIso === "number" ? new Date(tsOrIso) : new Date(tsOrIso);
+    return d.toISOString().replace("T", " ").slice(5, 16) + " UTC";
+  } catch {
+    return "";
+  }
+}
+
+function buildCatalogProbSeries(market: CatalogMarket): Array<{ ts: number; yesProb: number }> {
+  const seed = market.id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const now = Date.now();
+  const pts: Array<{ ts: number; yesProb: number }> = [];
+  for (let i = 0; i < 24; i++) {
+    const progress = i / 23;
+    const wave =
+      Math.sin((i + seed) * 0.48) * 0.055 + Math.cos(i * 0.32 + seed) * 0.03;
+    const base = market.yesPrice + wave * (1 - progress * 0.85);
+    pts.push({
+      ts: now - (23 - i) * 3_600_000,
+      yesProb: Math.max(0.05, Math.min(0.95, Number(base.toFixed(4)))),
+    });
+  }
+  pts[pts.length - 1] = { ts: now, yesProb: market.yesPrice };
+  return pts;
+}
+
+function buildCatalogOrderbook(yesPrice: number) {
+  const asks = [5, 4, 3, 2, 1].map((lvl) => ({
+    price: Math.min(0.99, Number((yesPrice + lvl * 0.01).toFixed(2))),
+    shares: Math.round(140 + lvl * 55 + ((yesPrice * 100) % 23) * 4),
+  }));
+  const bids = [1, 2, 3, 4, 5].map((lvl) => ({
+    price: Math.max(0.01, Number((yesPrice - lvl * 0.01).toFixed(2))),
+    shares: Math.round(150 + lvl * 50 + ((yesPrice * 100) % 19) * 4),
+  }));
+  return { asks, bids };
+}
+
+type UnifiedMarketItem =
+  | {
+      kind: "ROUND";
+      id: string;
+      unifiedCategory: UnifiedCategory;
+      badgeLabel: string;
+      badgeVariant: "volt" | "yes" | "ivory" | "default";
+      title: string;
+      ticker: AssetSymbol;
+      timeframe: TimeframeLabel;
+      yesPrice: number;
+      noPrice: number;
+      round: MarketRoundState;
+    }
+  | {
+      kind: "CATALOG";
+      id: string;
+      unifiedCategory: UnifiedCategory;
+      badgeLabel: string;
+      badgeVariant: "volt" | "yes" | "ivory" | "default";
+      title: string;
+      ticker: string;
+      yesPrice: number;
+      noPrice: number;
+      catalog: CatalogMarket;
+    };
+
+function mapCatalogToUnifiedCategory(cat: CatalogMarket["category"]): UnifiedCategory {
+  if (cat === "CATALYST") return "OPTIONS";
+  if (cat === "CRYPTO") return "CRYPTO";
+  if (cat === "EQUITIES" || cat === "IPO") return "EQUITIES";
+  if (cat === "MACRO") return "MACRO";
+  return "COMMUNITY";
+}
+
+function catalogBadgeMeta(cat: CatalogMarket["category"]): {
+  label: string;
+  variant: "volt" | "yes" | "ivory" | "default";
+} {
+  if (cat === "CATALYST") return { label: "OPTIONS · ZERO-LIQ", variant: "volt" };
+  if (cat === "CRYPTO") return { label: "CRYPTO EVENT", variant: "yes" };
+  if (cat === "IPO") return { label: "IPO", variant: "ivory" };
+  if (cat === "EQUITIES") return { label: "EQUITIES", variant: "ivory" };
+  if (cat === "MACRO") return { label: "MACRO", variant: "default" };
+  return { label: "COMMUNITY", variant: "volt" };
+}
+
+function UnifiedOddsChart({
+  selected,
   liveSpot,
 }: {
-  market: MarketRoundState;
-  liveSpot: number;
+  selected: UnifiedMarketItem;
+  liveSpot?: number;
 }) {
-  const [chartType, setChartType] = useState<"ODDS" | "PRICE">("ODDS");
+  const [mode, setMode] = useState<"ODDS" | "SPOT">("ODDS");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const pts = useMemo(() => {
-    if (market.chartHistory.length > 1) return market.chartHistory;
-    return [
-      { ts: 0, spot: market.strikePrice, yesProb: market.yesPrice, lEff: market.lEff },
-      { ts: 1, spot: liveSpot, yesProb: market.yesPrice, lEff: market.lEff },
-    ];
-  }, [market.chartHistory, market.strikePrice, market.yesPrice, market.lEff, liveSpot]);
+  const effectiveMode = selected.kind === "ROUND" ? mode : "ODDS";
 
-  const w = 680;
-  const h = 216;
-  const padX = 16;
-  const padY = 18;
-
-  const { coords, pathD, areaD, refY, gridYs } = useMemo(() => {
-    let toY: (p: (typeof pts)[number]) => number;
-    let rY = h / 2;
-
-    if (chartType === "ODDS") {
-      toY = (p) =>
-        padY + (1 - Math.max(0.02, Math.min(0.98, p.yesProb))) * (h - 2 * padY);
-      rY = padY + 0.5 * (h - 2 * padY);
-    } else {
-      const vals = [...pts.map((p) => p.spot), market.strikePrice, liveSpot];
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
-      const span = Math.max(liveSpot * 0.0007, (maxV - minV) * 1.25);
-      const low = (minV + maxV) / 2 - span / 2;
-      const valToY = (v: number) =>
-        padY + (1 - Math.max(0, Math.min(1, (v - low) / span))) * (h - 2 * padY);
-      toY = (p) => valToY(p.spot);
-      rY = valToY(market.strikePrice);
+  const rawPoints = useMemo(() => {
+    if (selected.kind === "ROUND") {
+      const m = selected.round;
+      return m.chartHistory.length > 1
+        ? m.chartHistory
+        : [
+            { ts: Date.now() - 60_000, spot: liveSpot ?? m.strikePrice, yesProb: m.yesPrice },
+            { ts: Date.now(), spot: liveSpot ?? m.strikePrice, yesProb: m.yesPrice },
+          ];
     }
-
-    const c = pts.map((p, i) => ({
-      x: padX + (i / Math.max(1, pts.length - 1)) * (w - 2 * padX),
-      y: toY(p),
-      point: p,
+    return buildCatalogProbSeries(selected.catalog).map((p) => ({
+      ts: p.ts,
+      spot: 0,
+      yesProb: p.yesProb,
     }));
+  }, [selected, liveSpot]);
 
-    const line = c
-      .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-      .join(" ");
-    const area =
-      c.length > 0
-        ? `${line} L ${c[c.length - 1].x.toFixed(1)} ${(h - padY).toFixed(1)} L ${c[0].x.toFixed(1)} ${(h - padY).toFixed(1)} Z`
-        : "";
+  const chartPoints: InteractiveChartPoint[] = useMemo(() => {
+    return rawPoints.map((pt, idx) => {
+      const yesPct = pt.yesProb * 100;
+      const noPct = 100 - yesPct;
+      const timeShort =
+        idx === rawPoints.length - 1
+          ? "Live"
+          : new Date(pt.ts).toISOString().slice(11, 16);
+      if (effectiveMode === "SPOT" && selected.kind === "ROUND") {
+        return {
+          value: pt.spot,
+          label: timeShort,
+          primaryText: `$${pt.spot.toLocaleString("en-US", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`,
+          secondaryText: `YES ${yesPct.toFixed(1)}% · ${new Date(pt.ts).toISOString().slice(11, 19)} UTC`,
+        };
+      }
+      return {
+        value: yesPct,
+        label: timeShort,
+        primaryText: `YES ${yesPct.toFixed(1)}% · NO ${noPct.toFixed(1)}%`,
+        secondaryText:
+          selected.kind === "ROUND" && pt.spot > 0
+            ? `Spot $${pt.spot.toFixed(2)} · ${new Date(pt.ts).toISOString().slice(11, 19)} UTC`
+            : `${selected.ticker} · ${formatUtcShort(pt.ts)}`,
+      };
+    });
+  }, [rawPoints, effectiveMode, selected]);
 
-    return {
-      coords: c,
-      pathD: line,
-      areaD: area,
-      refY: rY,
-      gridYs: [0.2, 0.5, 0.8].map((t) => padY + t * (h - 2 * padY)),
-    };
-  }, [pts, chartType, market.strikePrice, liveSpot]);
+  const hoveredRaw = hoverIdx !== null ? rawPoints[hoverIdx] ?? null : null;
+  const activeYesPct = (hoveredRaw ? hoveredRaw.yesProb : selected.yesPrice) * 100;
+  const activeSpot =
+    selected.kind === "ROUND"
+      ? hoveredRaw
+        ? hoveredRaw.spot
+        : liveSpot ?? selected.round.strikePrice
+      : 0;
 
-  const aboveStrike = liveSpot >= market.strikePrice;
-  const strokeColor =
-    chartType === "ODDS"
-      ? "var(--volt-text-accent)"
-      : aboveStrike
-      ? "var(--yes-color)"
-      : "var(--no-color)";
-  const hovered = hoverIdx !== null && coords[hoverIdx] ? coords[hoverIdx] : null;
-  const displayPrice = hovered
-    ? chartType === "ODDS"
-      ? `${(hovered.point.yesProb * 100).toFixed(1)}%`
-      : `$${hovered.point.spot.toLocaleString("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}`
-    : chartType === "ODDS"
-    ? `${(market.yesPrice * 100).toFixed(1)}%`
-    : `$${liveSpot.toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`;
+  const firstVal =
+    effectiveMode === "ODDS"
+      ? rawPoints[0].yesProb * 100
+      : rawPoints[0].spot;
+  const lastVal =
+    effectiveMode === "ODDS"
+      ? activeYesPct
+      : activeSpot;
+  const diff = lastVal - firstVal;
+  const deltaPositive = diff >= 0;
+
+  const yDomain: [number, number] | undefined = useMemo(() => {
+    if (effectiveMode !== "ODDS") return undefined;
+    const pcts = rawPoints.map((p) => p.yesProb * 100);
+    const lo = Math.max(0, Math.floor((Math.min(...pcts, 45) - 6) / 5) * 5);
+    const hi = Math.min(100, Math.ceil((Math.max(...pcts, 55) + 6) / 5) * 5);
+    return [lo, Math.max(lo + 20, hi)];
+  }, [effectiveMode, rawPoints]);
 
   return (
-    <ChartWrapper<"ODDS" | "PRICE">
-      kicker={`ROUND #${market.roundNumber} · PM-AMM LIVE FEED`}
-      title={
-        chartType === "ODDS"
-          ? "Implied YES Probability"
-          : `${market.config.symbol}/USD Spot vs Strike ($${market.strikePrice.toFixed(2)})`
+    <ChartWrapper<"ODDS" | "SPOT">
+      kicker={
+        selected.kind === "ROUND"
+          ? `${selected.id} · HOVER OR DRAG ACROSS CHART TO SCRUB`
+          : `${selected.badgeLabel} · HOVER OR DRAG TO SCRUB ODDS %`
       }
-      price={displayPrice}
-      delta={aboveStrike ? "Above Strike" : "Below Strike"}
-      deltaPositive={aboveStrike}
-      timeframes={[
-        { value: "ODDS", label: "Odds (%)" },
-        { value: "PRICE", label: "Spot ($)" },
-      ]}
-      activeTimeframe={chartType}
-      onTimeframeChange={setChartType}
+      title={selected.title}
+      price={
+        effectiveMode === "ODDS"
+          ? `YES ${activeYesPct.toFixed(1)}%`
+          : `$${activeSpot.toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`
+      }
+      delta={
+        effectiveMode === "ODDS"
+          ? `${deltaPositive ? "+" : ""}${diff.toFixed(1)}% · NO ${(100 - activeYesPct).toFixed(1)}%`
+          : `${deltaPositive ? "+" : ""}$${diff.toFixed(2)}`
+      }
+      deltaPositive={deltaPositive}
+      timeframes={
+        selected.kind === "ROUND"
+          ? [
+              { value: "ODDS", label: "YES Odds %" },
+              { value: "SPOT", label: `${selected.ticker} Spot $` },
+            ]
+          : undefined
+      }
+      activeTimeframe={selected.kind === "ROUND" ? mode : undefined}
+      onTimeframeChange={selected.kind === "ROUND" ? setMode : undefined}
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
-          <span>
-            Strike{" "}
-            <strong className="text-[var(--text-primary)]">
-              ${market.strikePrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-            </strong>
-          </span>
-          <span>
-            Vol{" "}
-            <strong className="text-[var(--text-primary)]">
-              ${market.volumeUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-            </strong>
-          </span>
-          <span>
-            L_eff{" "}
-            <strong className="text-[var(--text-primary)]">
-              ${market.lEff.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-            </strong>
-          </span>
-        </div>
+        selected.kind === "ROUND" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Strike{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                ${selected.round.strikePrice.toFixed(2)}
+              </strong>{" "}
+              · Fair{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                {(selected.round.fairYesProb * 100).toFixed(1)}%
+              </strong>
+            </span>
+            <span>
+              Depth L(t){" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                ${selected.round.lEff.toFixed(0)}
+              </strong>{" "}
+              · Vol{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                ${selected.round.volumeUsd.toFixed(0)}
+              </strong>
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Resolution{" "}
+              <strong className="font-mono text-[var(--text-primary)]">
+                {formatUtcShort(selected.catalog.resolutionTime)}
+              </strong>
+            </span>
+            <span>
+              Max Loss{" "}
+              <strong className="text-[var(--yes-color)]">Strictly Capped · Zero Liquidation</strong>
+            </span>
+          </div>
+        )
       }
     >
-      <svg
-        role="img"
-        aria-label={
-          chartType === "ODDS"
-            ? `${market.config.title} implied YES probability chart currently ${(market.yesPrice * 100).toFixed(1)} percent`
-            : `${market.config.symbol} spot price chart currently $${liveSpot.toFixed(2)} versus strike $${market.strikePrice.toFixed(2)}`
+      <InteractiveChartSvg
+        points={chartPoints}
+        ariaLabel={`${selected.title} live chart`}
+        heightClassName="h-[245px]"
+        strokeColor={effectiveMode === "ODDS" ? "var(--volt-text-accent)" : "var(--yes-color)"}
+        yDomain={yDomain}
+        referenceLine={effectiveMode === "ODDS" ? { value: 50, label: "50% EVEN" } : undefined}
+        formatYTick={(v) =>
+          effectiveMode === "ODDS"
+            ? `${v.toFixed(0)}%`
+            : `$${v >= 1000 ? v.toFixed(0) : v.toFixed(2)}`
         }
-        viewBox={`0 0 ${w} ${h}`}
-        className="h-[205px] w-full select-none"
-        onMouseLeave={() => setHoverIdx(null)}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-          const idx = Math.round(relX * (coords.length - 1));
-          setHoverIdx(Math.max(0, Math.min(coords.length - 1, idx)));
-        }}
-      >
-        <defs>
-          <linearGradient id={`volt-mkt-grad-${market.seriesId}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
-          </linearGradient>
-        </defs>
-
-        {gridYs.map((gy, idx) => (
-          <line
-            key={idx}
-            x1={padX}
-            y1={gy}
-            x2={w - padX}
-            y2={gy}
-            stroke="var(--border-hairline)"
-            strokeWidth="1"
-          />
-        ))}
-
-        {/* Strike / 50% Reference Hairline */}
-        <line
-          x1={padX}
-          y1={refY}
-          x2={w - padX}
-          y2={refY}
-          stroke="var(--border-strong)"
-          strokeWidth="1"
-          strokeDasharray="4 4"
-        />
-
-        {areaD && <path d={areaD} fill={`url(#volt-mkt-grad-${market.seriesId})`} />}
-
-        <path
-          d={pathD}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Interactive Hover Crosshair */}
-        {hovered && (
-          <g>
-            <line
-              x1={hovered.x}
-              y1={padY}
-              x2={hovered.x}
-              y2={h - padY}
-              stroke="var(--border-strong)"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
-            <circle
-              cx={hovered.x}
-              cy={hovered.y}
-              r="4"
-              fill={strokeColor}
-              stroke="var(--bg-surface)"
-              strokeWidth="2"
-            />
-          </g>
-        )}
-      </svg>
+        onHoverIndexChange={setHoverIdx}
+      />
     </ChartWrapper>
   );
 }
@@ -280,9 +439,7 @@ function MarketsContent() {
     setState,
     backendLive,
     activeWallet,
-    activeMode,
-    demoUnlocked,
-    setDemoModalOpen,
+    isAuthenticated,
     setCollateralModalOpen,
     authedPost,
     web2User,
@@ -290,10 +447,17 @@ function MarketsContent() {
     refreshState,
   } = useVolt();
 
-  const [assetFilter, setAssetFilter] = useState<"ALL" | AssetSymbol>("ALL");
+  const [category, setCategory] = useState<UnifiedCategory>("ALL");
   const [tfFilter, setTfFilter] = useState<"ALL" | TimeframeLabel>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>(initialMkt);
   const [bookTab, setBookTab] = useState<"BOOK" | "TRADES">("BOOK");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [rulesExpanded, setRulesExpanded] = useState(false);
+
+  // Catalog Markets & User Catalyst Positions
+  const [catalogMarkets, setCatalogMarkets] = useState<CatalogMarket[]>(FALLBACK_CATALOG_MARKETS);
+  const [myCatalystPositions, setMyCatalystPositions] = useState<CatalystPosition[]>([]);
 
   // Order Ticket State
   const [side, setSide] = useState<"YES" | "NO">("YES");
@@ -309,6 +473,48 @@ function MarketsContent() {
   const [routeOpen, setRouteOpen] = useState<boolean>(false);
   const [routerQuote, setRouterQuote] = useState<SmartRouterQuote | null>(null);
 
+  const fetchCatalog = useCallback(async () => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/v2/markets`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.ok && Array.isArray(json.markets) && json.markets.length > 0) {
+          setCatalogMarkets(json.markets);
+        }
+      }
+    } catch {
+      // keep fallback catalog
+    }
+  }, []);
+
+  const fetchMyCatalystPositions = useCallback(async () => {
+    if (!activeWallet) {
+      setMyCatalystPositions([]);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/api/v2/catalyst/positions?wallet=${encodeURIComponent(activeWallet)}`
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json.ok && Array.isArray(json.positions)) {
+          setMyCatalystPositions(json.positions);
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [activeWallet]);
+
+  useEffect(() => {
+    void fetchCatalog();
+  }, [fetchCatalog]);
+
+  useEffect(() => {
+    void fetchMyCatalystPositions();
+  }, [fetchMyCatalystPositions]);
+
   useEffect(() => {
     setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 500);
@@ -320,53 +526,144 @@ function MarketsContent() {
     if (q) setSelectedId(q);
   }, [searchParams]);
 
+  // Unified list of ALL markets (short-window crypto rounds + options/catalyst + crypto events + equities/IPO + macro + community)
+  const allUnifiedMarkets: UnifiedMarketItem[] = useMemo(() => {
+    const roundItems: UnifiedMarketItem[] = state.markets.map((m) => ({
+      kind: "ROUND",
+      id: m.seriesId,
+      unifiedCategory: "CRYPTO",
+      badgeLabel: `${m.config.symbol} · ${m.config.timeframe}`,
+      badgeVariant: "yes",
+      title: m.config.title,
+      ticker: m.config.symbol,
+      timeframe: m.config.timeframe,
+      yesPrice: m.yesPrice,
+      noPrice: m.noPrice,
+      round: m,
+    }));
+
+    const catalogItems: UnifiedMarketItem[] = catalogMarkets.map((c) => {
+      const bm = catalogBadgeMeta(c.category);
+      return {
+        kind: "CATALOG",
+        id: c.id,
+        unifiedCategory: mapCatalogToUnifiedCategory(c.category),
+        badgeLabel: bm.label,
+        badgeVariant: bm.variant,
+        title: c.title,
+        ticker: c.ticker,
+        yesPrice: c.yesPrice,
+        noPrice: c.noPrice,
+        catalog: c,
+      };
+    });
+
+    return [...roundItems, ...catalogItems];
+  }, [state.markets, catalogMarkets]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<UnifiedCategory, number> = {
+      ALL: allUnifiedMarkets.length,
+      CRYPTO: 0,
+      OPTIONS: 0,
+      EQUITIES: 0,
+      MACRO: 0,
+      COMMUNITY: 0,
+    };
+    for (const item of allUnifiedMarkets) {
+      counts[item.unifiedCategory] += 1;
+    }
+    return counts;
+  }, [allUnifiedMarkets]);
+
   const filteredMarkets = useMemo(() => {
-    return state.markets.filter((m) => {
-      if (assetFilter !== "ALL" && m.config.symbol !== assetFilter) return false;
-      if (tfFilter !== "ALL" && m.config.timeframe !== tfFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    return allUnifiedMarkets.filter((item) => {
+      if (category !== "ALL" && item.unifiedCategory !== category) return false;
+      if (
+        category === "CRYPTO" &&
+        tfFilter !== "ALL" &&
+        item.kind === "ROUND" &&
+        item.timeframe !== tfFilter
+      ) {
+        return false;
+      }
+      if (q) {
+        return (
+          item.title.toLowerCase().includes(q) ||
+          item.ticker.toLowerCase().includes(q) ||
+          item.id.toLowerCase().includes(q) ||
+          item.badgeLabel.toLowerCase().includes(q)
+        );
+      }
       return true;
     });
-  }, [state.markets, assetFilter, tfFilter]);
+  }, [allUnifiedMarkets, category, tfFilter, searchQuery]);
 
-  const selectedMarket = useMemo(() => {
+  const selectedMarket: UnifiedMarketItem = useMemo(() => {
     return (
-      state.markets.find((m) => m.seriesId === selectedId) ||
+      allUnifiedMarkets.find((m) => m.id === selectedId) ||
       filteredMarkets[0] ||
-      state.markets[0]
+      allUnifiedMarkets[0]
     );
-  }, [state.markets, filteredMarkets, selectedId]);
+  }, [allUnifiedMarkets, filteredMarkets, selectedId]);
 
-  const liveOracle = state.oracles[selectedMarket.config.symbol];
-  const secsRemaining =
-    nowMs !== null
-      ? Math.max(0, Math.floor((selectedMarket.expiryMs - nowMs) / 1000))
-      : selectedMarket.config.durationSec;
+  const selectedRound = selectedMarket.kind === "ROUND" ? selectedMarket.round : null;
+  const selectedCatalog = selectedMarket.kind === "CATALOG" ? selectedMarket.catalog : null;
+
+  const liveOracle = selectedRound
+    ? state.oracles[selectedRound.config.symbol]
+    : state.oracles.SOL;
+
+  const secsRemaining = selectedRound
+    ? nowMs !== null
+      ? Math.max(0, Math.floor((selectedRound.expiryMs - nowMs) / 1000))
+      : selectedRound.config.durationSec
+    : 0;
   const minsLeft = Math.floor(secsRemaining / 60);
   const secsLeft = secsRemaining % 60;
 
-  const notionalUsd = (Number(marginUsd) || 0) * leverage;
+  const effectiveLeverage = selectedRound ? leverage : 1;
+  const parsedMargin = marginUsd.trim() === "" ? NaN : Number(marginUsd);
+  const safeMargin = Number.isFinite(parsedMargin) ? Math.max(0, parsedMargin) : 0;
+  const notionalUsd = safeMargin * effectiveLeverage;
+
   const preview = useMemo(() => {
-    return computeClientOrderPreview({
-      xYes: selectedMarket.xYes,
-      yNo: selectedMarket.yNo,
-      lEff: selectedMarket.lEff,
-      l0: selectedMarket.l0,
-      yesPrice: selectedMarket.yesPrice,
-      side,
-      amountUsd: notionalUsd,
-      orderType,
-      limitPrice: limitCents / 100,
-      feeMode: "voltz",
-      hasReferral: Boolean(state.user?.account.referralCodeUsed),
-      secsLeft: secsRemaining,
-      windowDurationSec: selectedMarket.config.durationSec,
-      pythConfBps: liveOracle.confBps,
-      baseTakerFeeBps: state.feeConfig.baseTakerFeeBps,
-    });
+    if (selectedRound) {
+      return computeClientOrderPreview({
+        xYes: selectedRound.xYes,
+        yNo: selectedRound.yNo,
+        lEff: selectedRound.lEff,
+        l0: selectedRound.l0,
+        yesPrice: selectedRound.yesPrice,
+        side,
+        amountUsd: notionalUsd,
+        orderType,
+        limitPrice: limitCents / 100,
+        feeMode: "voltz",
+        hasReferral: Boolean(state.user?.account.referralCodeUsed),
+        secsLeft: secsRemaining,
+        windowDurationSec: selectedRound.config.durationSec,
+        pythConfBps: liveOracle.confBps,
+        baseTakerFeeBps: state.feeConfig.baseTakerFeeBps,
+      });
+    }
+    const px = side === "YES" ? selectedMarket.yesPrice : selectedMarket.noPrice;
+    const contracts = px > 0 ? safeMargin / px : 0;
+    return {
+      contracts,
+      execSharePrice: px,
+      totalFeeUsd: 0,
+      effectiveFeeBps: 0,
+      priceImpactBps: 0,
+    };
   }, [
-    selectedMarket,
+    selectedRound,
+    selectedMarket.yesPrice,
+    selectedMarket.noPrice,
     side,
     notionalUsd,
+    safeMargin,
     orderType,
     limitCents,
     state.user?.account.referralCodeUsed,
@@ -376,29 +673,29 @@ function MarketsContent() {
   ]);
 
   const liqShareCents =
-    leverage <= 1
+    !selectedRound || effectiveLeverage <= 1
       ? null
-      : Math.max(1, Math.round(preview.execSharePrice * 100 * (1 - 0.88 / leverage)));
+      : Math.max(1, Math.round(preview.execSharePrice * 100 * (1 - 0.88 / effectiveLeverage)));
 
-  const borrowedUsd = notionalUsd - (Number(marginUsd) || 0);
+  const borrowedUsd = notionalUsd - safeMargin;
   const netWinPayout = Math.max(0, preview.contracts - borrowedUsd);
 
-  // Instant client-side Smart Route fallback + debounced live /api/v2/router/quote fetch
   const fallbackRouterQuote: SmartRouterQuote = useMemo(() => {
-    const safeMargin = Math.max(1, Number(marginUsd) || 25);
+    const safeM = Math.max(1, safeMargin || 25);
     const basePx = Math.max(0.02, Math.min(0.98, preview.execSharePrice || 0.5));
     const clobPx = Math.max(0.02, Math.min(0.98, basePx * 0.996));
     const sparkPx = Math.max(0.02, Math.min(0.98, basePx * 1.004));
-    const bestIsClob = orderType === "LIMIT" || safeMargin <= 150;
+    const bestIsClob = orderType === "LIMIT" || safeM <= 150;
     const bestVenue = bestIsClob ? "VOLTZ_CLOB" : "VOLTZ_PM_AMM";
-    const impactBps = Math.max(4, Math.round((safeMargin / Math.max(1000, selectedMarket.lEff)) * 10000));
+    const depthRef = selectedRound ? selectedRound.lEff : 25_000;
+    const impactBps = Math.max(4, Math.round((safeM / Math.max(1000, depthRef)) * 10000));
     const cpmmSavingsBps = Math.max(18, Math.min(145, Math.round(28 + impactBps * 0.65)));
 
     return {
       ok: true,
-      seriesId: selectedMarket.seriesId,
+      seriesId: selectedMarket.id,
       side,
-      marginUsd: safeMargin,
+      marginUsd: safeM,
       bestVenue,
       priceImprovementBps: cpmmSavingsBps,
       splitSummary: bestIsClob
@@ -411,7 +708,7 @@ function MarketsContent() {
           id: "VOLTZ_CLOB",
           label: "Voltz 0%-Maker CLOB",
           avgPrice: clobPx,
-          estContracts: safeMargin / clobPx,
+          estContracts: safeM / clobPx,
           feeUsd: orderType === "LIMIT" ? 0 : preview.totalFeeUsd * 0.85,
           priceImpactBps: Math.max(2, Math.round(impactBps * 0.4)),
           recommended: bestIsClob,
@@ -421,7 +718,7 @@ function MarketsContent() {
           id: "VOLTZ_PM_AMM",
           label: "Voltz Dynamic pm-AMM",
           avgPrice: basePx,
-          estContracts: safeMargin / basePx,
+          estContracts: safeM / basePx,
           feeUsd: preview.totalFeeUsd,
           priceImpactBps: impactBps,
           recommended: !bestIsClob,
@@ -431,7 +728,7 @@ function MarketsContent() {
           id: "SPARK_PM_AMM",
           label: "Spark Devnet pm-AMM",
           avgPrice: sparkPx,
-          estContracts: safeMargin / sparkPx,
+          estContracts: safeM / sparkPx,
           feeUsd: preview.totalFeeUsd * 1.05,
           priceImpactBps: Math.round(impactBps * 1.2),
           recommended: false,
@@ -439,21 +736,29 @@ function MarketsContent() {
         },
       ],
     };
-  }, [marginUsd, preview.execSharePrice, preview.totalFeeUsd, orderType, selectedMarket.lEff, selectedMarket.seriesId, side]);
+  }, [
+    safeMargin,
+    preview.execSharePrice,
+    preview.totalFeeUsd,
+    orderType,
+    selectedRound,
+    selectedMarket.id,
+    side,
+  ]);
 
   useEffect(() => {
-    if (!backendLive) {
+    if (!backendLive || !selectedRound) {
       setRouterQuote(null);
       return;
     }
-    const safeMargin = Math.max(1, Number(marginUsd) || 25);
+    const safeM = Math.max(1, safeMargin || 25);
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void (async () => {
         try {
           const url = `${BACKEND_URL}/api/v2/router/quote?seriesId=${encodeURIComponent(
-            selectedMarket.seriesId
-          )}&side=${side}&marginUsd=${encodeURIComponent(String(safeMargin))}`;
+            selectedRound.seriesId
+          )}&side=${side}&marginUsd=${encodeURIComponent(String(safeM))}`;
           const res = await fetch(url, { signal: controller.signal });
           if (!res.ok) return;
           const json = (await res.json()) as SmartRouterQuote;
@@ -461,7 +766,7 @@ function MarketsContent() {
             setRouterQuote(json);
           }
         } catch {
-          // keep client fallback on abort or offline
+          // keep client fallback
         }
       })();
     }, 220);
@@ -470,7 +775,7 @@ function MarketsContent() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [backendLive, selectedMarket.seriesId, side, marginUsd]);
+  }, [backendLive, selectedRound, side, safeMargin]);
 
   const activeRouteQuote = routerQuote ?? fallbackRouterQuote;
   const bestVenueObj =
@@ -478,18 +783,39 @@ function MarketsContent() {
     activeRouteQuote.venues.find((v) => v.id === activeRouteQuote.bestVenue) ??
     activeRouteQuote.venues[0];
 
+  const activeBook = useMemo(() => {
+    if (selectedRound) {
+      return {
+        bids: selectedRound.orderbook.yesBids,
+        asks: selectedRound.orderbook.yesAsks,
+      };
+    }
+    return buildCatalogOrderbook(selectedMarket.yesPrice);
+  }, [selectedRound, selectedMarket.yesPrice]);
+
   const maxBidShares = useMemo(
-    () => Math.max(1, ...selectedMarket.orderbook.yesBids.map((b) => b.shares)),
-    [selectedMarket.orderbook.yesBids]
+    () => Math.max(1, ...activeBook.bids.map((b) => b.shares)),
+    [activeBook.bids]
   );
   const maxAskShares = useMemo(
-    () => Math.max(1, ...selectedMarket.orderbook.yesAsks.map((a) => a.shares)),
-    [selectedMarket.orderbook.yesAsks]
+    () => Math.max(1, ...activeBook.asks.map((a) => a.shares)),
+    [activeBook.asks]
   );
 
-  // Synthesize compact live tape from recent chart ticks for institutional depth
   const recentTape = useMemo(() => {
-    return selectedMarket.chartHistory
+    if (!selectedRound) {
+      return buildCatalogProbSeries(selectedCatalog!)
+        .slice(-8)
+        .reverse()
+        .map((pt, idx) => ({
+          id: `${pt.ts}-${idx}`,
+          side: pt.yesProb >= 0.5 ? "YES" : "NO",
+          priceCents: Math.round((pt.yesProb >= 0.5 ? pt.yesProb : 1 - pt.yesProb) * 100),
+          shares: Math.round(40 + ((pt.ts % 160) + idx * 18)),
+          spot: 0,
+        }));
+    }
+    return selectedRound.chartHistory
       .slice(-8)
       .reverse()
       .map((pt, idx) => {
@@ -502,93 +828,99 @@ function MarketsContent() {
           spot: pt.spot,
         };
       });
-  }, [selectedMarket.chartHistory]);
+  }, [selectedRound, selectedCatalog]);
+
+  const availableBalance = state.user?.account.balanceUsd ?? 0;
+  const marginError =
+    marginUsd.trim() === ""
+      ? "Enter an amount (min $1.00 USDC)"
+      : !Number.isFinite(parsedMargin) || parsedMargin < 1
+      ? "Minimum order amount is $1.00 USDC"
+      : parsedMargin > 50_000
+      ? "Maximum order amount is $50,000 USDC"
+      : null;
+
+  const needsDeposit =
+    backendLive && isAuthenticated && !marginError && availableBalance + 1e-6 < safeMargin;
 
   async function handleTrade() {
-    const mVal = Number(marginUsd);
-    if (!Number.isFinite(mVal) || mVal < 1) {
-      showToast("err", "Minimum margin is $1.00 USDC");
+    if (marginError) {
+      showToast("err", marginError);
       return;
     }
-    if (activeMode === "DEMO" && !demoUnlocked) {
-      setDemoModalOpen(true);
-      return;
-    }
-    const curBal = state.user?.account.balanceUsd ?? 0;
-    if (backendLive && activeMode === "DEVNET_LIVE" && curBal < mVal) {
+    if (needsDeposit) {
       setCollateralModalOpen(true);
-      showToast("err", "Deposit Devnet SOL collateral first to trade in Real Devnet Mode");
+      showToast(
+        "err",
+        `Insufficient balance ($${availableBalance.toFixed(2)} available, $${safeMargin.toFixed(2)} required). Deposit collateral first.`
+      );
       return;
     }
+
     setBusy(true);
     try {
-      if (backendLive) {
-        const json = await authedPost<{
-          status?: string;
-          restingOrder?: { contracts: number };
-          fill?: { contracts: number; execPrice: number };
-        }>("/api/trade", {
-          emailOrSocial: web2User?.email,
-          seriesId: selectedMarket.seriesId,
-          side,
-          marginUsd: mVal,
-          leverage,
-          orderType,
-          limitPrice: orderType === "LIMIT" ? limitCents / 100 : undefined,
-          autoRoll,
-        });
-        if (!json.ok) throw new Error(json.error);
+      if (selectedRound) {
+        if (backendLive) {
+          const json = await authedPost<{
+            status?: string;
+            restingOrder?: { contracts: number };
+            fill?: { contracts: number; execPrice: number };
+          }>("/api/trade", {
+            emailOrSocial: web2User?.email,
+            seriesId: selectedRound.seriesId,
+            side,
+            marginUsd: safeMargin,
+            leverage,
+            orderType,
+            limitPrice: orderType === "LIMIT" ? limitCents / 100 : undefined,
+            autoRoll,
+          });
+          if (!json.ok) throw new Error(json.error);
 
-        if (json.status === "RESTING_MAKER_LIMIT" && json.restingOrder) {
+          if (json.status === "RESTING_MAKER_LIMIT" && json.restingOrder) {
+            showToast(
+              "ok",
+              `Maker Limit Placed (0% Fee): ${json.restingOrder.contracts.toFixed(1)} ${side} @ ${limitCents}¢ (${leverage}x)`
+            );
+          } else if (json.fill) {
+            showToast(
+              "ok",
+              `Bought ${json.fill.contracts.toFixed(1)} ${side} (${leverage}x) @ ${(json.fill.execPrice * 100).toFixed(1)}¢`
+            );
+          }
+          await refreshState();
+        } else {
+          setState((prev) => ({
+            ...prev,
+            user: prev.user
+              ? {
+                  ...prev.user,
+                  account: {
+                    ...prev.user.account,
+                    balanceUsd: Math.max(0, prev.user.account.balanceUsd - safeMargin - preview.totalFeeUsd),
+                  },
+                }
+              : null,
+          }));
           showToast(
             "ok",
-            `Maker Limit Placed (0% Fee): ${json.restingOrder.contracts.toFixed(1)} ${side} @ ${limitCents}¢ (${leverage}x)`
-          );
-        } else if (json.fill) {
-          showToast(
-            "ok",
-            `Bought ${json.fill.contracts.toFixed(1)} ${side} (${leverage}x) @ ${(json.fill.execPrice * 100).toFixed(1)}¢`
+            `Bought ${preview.contracts.toFixed(1)} ${side} (${leverage}x) @ ${(preview.execSharePrice * 100).toFixed(1)}¢`
           );
         }
-        await refreshState();
-      } else {
-        setState((prev) => ({
-          ...prev,
-          user: prev.user
-            ? {
-                ...prev.user,
-                account: {
-                  ...prev.user.account,
-                  balanceUsd: Math.max(0, prev.user.account.balanceUsd - mVal - preview.totalFeeUsd),
-                },
-                positions: [
-                  {
-                    id: `pred-${Date.now()}`,
-                    wallet: activeWallet,
-                    seriesId: selectedMarket.seriesId,
-                    roundNumber: selectedMarket.roundNumber,
-                    strikePrice: selectedMarket.strikePrice,
-                    side,
-                    shares: preview.contracts,
-                    entrySharePrice: preview.execSharePrice,
-                    marginUsd: mVal,
-                    notionalUsd,
-                    leverage,
-                    liqSharePrice: liqShareCents ? liqShareCents / 100 : null,
-                    feesPaidUsd: preview.totalFeeUsd,
-                    autoRoll,
-                    openedAtMs: Date.now(),
-                    accruedYieldUsd: 0,
-                    settled: false,
-                  },
-                  ...prev.user.positions,
-                ],
-              }
-            : null,
-        }));
+      } else if (selectedCatalog) {
+        const res = await authedPost<{ position?: CatalystPosition }>("/api/v2/catalyst/open", {
+          marketId: selectedCatalog.id,
+          side,
+          collateralUsd: safeMargin,
+        });
+        if (!res.ok || !res.position) {
+          throw new Error(res.error || "Could not open zero-liquidation position");
+        }
+        setMyCatalystPositions((prev) => [res.position!, ...prev]);
+        await Promise.all([refreshState(), fetchCatalog()]);
         showToast(
           "ok",
-          `Bought ${preview.contracts.toFixed(1)} ${side} (${leverage}x) @ ${(preview.execSharePrice * 100).toFixed(1)}¢`
+          `Opened ${res.position.side} on ${res.position.ticker} — Max loss strictly capped at $${res.position.maxLossUsd.toFixed(2)} USDC.`
         );
       }
     } catch (e) {
@@ -601,30 +933,15 @@ function MarketsContent() {
   async function handleEarlyClose(posId: string) {
     setClosingPosId(posId);
     try {
-      if (backendLive) {
-        const json = await authedPost<{ payoutUsd: number }>("/api/prediction/close", {
-          positionId: posId,
-        });
-        if (!json.ok) {
-          showToast("err", json.error || "Early cash-out rejected");
-          return;
-        }
-        await refreshState();
-        showToast("ok", `Closed early — $${json.payoutUsd.toFixed(2)} credited to balance!`);
-      } else {
-        setState((prev) => ({
-          ...prev,
-          user: prev.user
-            ? {
-                ...prev.user,
-                positions: prev.user.positions.map((p) =>
-                  p.id === posId ? { ...p, settled: true, closeReason: "EARLY_EXIT" } : p
-                ),
-              }
-            : null,
-        }));
-        showToast("ok", "Position cashed out early!");
+      const json = await authedPost<{ payoutUsd: number }>("/api/prediction/close", {
+        positionId: posId,
+      });
+      if (!json.ok) {
+        showToast("err", json.error || "Early cash-out rejected");
+        return;
       }
+      await refreshState();
+      showToast("ok", `Closed early — $${json.payoutUsd.toFixed(2)} credited to balance!`);
     } catch (e) {
       showToast("err", (e as Error).message);
     } finally {
@@ -632,163 +949,389 @@ function MarketsContent() {
     }
   }
 
-  const activePositionsHere = (state.user?.positions || []).filter(
-    (p) => !p.settled && p.seriesId === selectedMarket.seriesId
-  );
-  const availableBalance = state.user?.account.balanceUsd ?? 0;
-  const parsedMargin = Number(marginUsd);
-  const marginInvalid = !Number.isFinite(parsedMargin) || parsedMargin < 1;
-  const needsDeposit =
-    backendLive && activeMode === "DEVNET_LIVE" && !marginInvalid && availableBalance < parsedMargin;
-  const needsDemoUnlock = activeMode === "DEMO" && !demoUnlocked;
+  async function handleDelistCommunity(id: string) {
+    try {
+      const res = await authedPost<{ refundedUsd?: number }>(`/api/v2/community/${id}/delist`, {});
+      if (!res.ok) throw new Error(res.error || "Could not delist market");
+      await Promise.all([fetchCatalog(), refreshState()]);
+      showToast(
+        "ok",
+        `Delisted ${id} & refunded $${Number(res.refundedUsd || 0).toFixed(2)} LP bond!`
+      );
+    } catch (err) {
+      showToast("err", (err as Error).message);
+    }
+  }
+
+  const activeRoundPositionsHere = selectedRound
+    ? (state.user?.positions || []).filter(
+        (p) => !p.settled && p.seriesId === selectedRound.seriesId
+      )
+    : [];
+
+  const activeCatalogPositionsHere = selectedCatalog
+    ? myCatalystPositions.filter((p) => p.marketId === selectedCatalog.id)
+    : [];
+
+  const groupedForAllView = useMemo(() => {
+    const order: Array<{ key: UnifiedCategory; label: string; subtitle: string }> = [
+      { key: "CRYPTO", label: "Crypto Markets & Fast Rounds", subtitle: "5m / 15m / 1h BTC, ETH, SOL rounds & milestones" },
+      { key: "OPTIONS", label: "Options & Catalyst Moves", subtitle: "Zero-liquidation strike & post-earnings volatility blocks" },
+      { key: "EQUITIES", label: "Equities & IPOs", subtitle: "Major earnings, valuations & listing milestones" },
+      { key: "MACRO", label: "Macro & Rates", subtitle: "FOMC decisions, inflation & global macro" },
+      { key: "COMMUNITY", label: "Community Oracle Markets", subtitle: "Permissionless Pyth & DEX TWAP markets" },
+    ];
+    return order
+      .map((sec) => ({
+        ...sec,
+        items: filteredMarkets.filter((m) => m.unifiedCategory === sec.key),
+      }))
+      .filter((sec) => sec.items.length > 0);
+  }, [filteredMarkets]);
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Terminal Header + Asset/Timeframe Tabs */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
+      {/* Unified Header + Create Market CTA */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between border-b border-[var(--border-hairline)] pb-6">
+        <div className="space-y-1.5">
           <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-            HYBRID CLOB + DYNAMIC PM-AMM
+            UNIFIED PREDICTION &amp; OPTIONS-STYLE DESK · 0% MAKER CLOB + PM-AMM
           </div>
           <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-medium leading-[1.12] tracking-[-0.03em]">
-            <span className="text-[var(--text-primary)]">Prediction Markets. </span>
-            <span className="text-[var(--text-secondary)]">5m, 15m &amp; 1h windows.</span>
+            <span className="text-[var(--text-primary)]">All Markets, </span>
+            <span className="text-[var(--text-secondary)]">categorized in one terminal.</span>
           </h1>
+          <p className="max-w-2xl text-xs sm:text-sm text-[var(--text-secondary)]">
+            Trade fast 5m/15m/1h crypto rounds, zero-liquidation options/catalyst contracts, equities, IPOs, macro events, and community markets from one unified desk.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Tabs<"ALL" | AssetSymbol>
-            ariaLabel="Filter by asset"
-            size="sm"
-            value={assetFilter}
-            onChange={setAssetFilter}
-            items={[
-              { value: "ALL", label: "ALL" },
-              { value: "BTC", label: "BTC" },
-              { value: "ETH", label: "ETH" },
-              { value: "SOL", label: "SOL" },
-            ]}
-          />
-          <Tabs<"ALL" | TimeframeLabel>
-            ariaLabel="Filter by timeframe"
-            size="sm"
-            value={tfFilter}
-            onChange={setTfFilter}
-            items={[
-              { value: "ALL", label: "ALL" },
-              { value: "5m", label: "5m" },
-              { value: "15m", label: "15m" },
-              { value: "1h", label: "1h" },
-            ]}
-          />
+          <Button variant="volt" size="md" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            Create Market
+          </Button>
         </div>
       </div>
 
-      {/* Market Selector Strip */}
-      {filteredMarkets.length === 0 ? (
-        <Card padding="lg" className="flex flex-col items-center justify-center gap-3 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
-            No prediction markets match your current filters.
-          </p>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Clear the asset or timeframe filter to view all live rounds.
-          </p>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              setAssetFilter("ALL");
-              setTfFilter("ALL");
-            }}
-          >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Reset Filters
-          </Button>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredMarkets.map((m) => {
-            const isSel = m.seriesId === selectedMarket.seriesId;
-            const rem =
-              nowMs !== null ? Math.max(0, Math.floor((m.expiryMs - nowMs) / 1000)) : null;
-            const yesCents = Math.round(m.yesPrice * 100);
-            return (
-              <button
-                key={m.seriesId}
-                type="button"
-                aria-pressed={isSel}
-                onClick={() => setSelectedId(m.seriesId)}
-                className={[
-                  "rounded-xl p-4 text-left transition-colors duration-150 cursor-pointer bg-[var(--bg-surface)] border",
-                  isSel
-                    ? "border-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                    : "border-[var(--border-color)] hover:border-[var(--border-strong)]",
-                ].join(" ")}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant={isSel ? "ivory" : "default"}>
-                    {m.config.symbol} · {m.config.timeframe}
-                  </Badge>
-                  <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                    <Clock className="h-3 w-3" strokeWidth={1.6} />
-                    {rem !== null
-                      ? `${Math.floor(rem / 60)}m ${String(rem % 60).padStart(2, "0")}s`
-                      : "--m --s"}
+      {/* Unified Category Bar + Search + Timeframe Sub-Filter */}
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Market categories">
+            {(
+              [
+                { id: "ALL", label: "All Markets" },
+                { id: "CRYPTO", label: "Crypto" },
+                { id: "OPTIONS", label: "Options & Catalysts" },
+                { id: "EQUITIES", label: "Equities & IPO" },
+                { id: "MACRO", label: "Macro" },
+                { id: "COMMUNITY", label: "Community" },
+              ] as const
+            ).map((tab) => {
+              const active = category === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setCategory(tab.id)}
+                  className={[
+                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                    active
+                      ? "border-[var(--volt-border)] bg-[var(--volt-soft)] text-[var(--volt-text-accent)]"
+                      : "border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]",
+                  ].join(" ")}
+                >
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-[10px] opacity-75">
+                    {categoryCounts[tab.id]}
                   </span>
-                </div>
-                <div className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
-                  {m.config.title}
-                </div>
-                <div className="mt-2.5 flex items-center justify-between font-mono text-xs font-medium tabular-nums">
-                  <span className="text-[var(--yes-color)]">YES {yesCents}¢</span>
-                  <span className="text-[var(--no-color)]">NO {100 - yesCents}¢</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Focused Trading Desk Workspace */}
+          <div className="flex flex-wrap items-center gap-2">
+            {category === "CRYPTO" && (
+              <Tabs<"ALL" | TimeframeLabel>
+                ariaLabel="Filter crypto round timeframe"
+                size="sm"
+                value={tfFilter}
+                onChange={setTfFilter}
+                items={[
+                  { value: "ALL", label: "All" },
+                  { value: "5m", label: "5m" },
+                  { value: "15m", label: "15m" },
+                  { value: "1h", label: "1h" },
+                ]}
+              />
+            )}
+            <div className="w-full sm:w-64">
+              <Input
+                type="text"
+                placeholder="Search BTC, NVDA, FOMC..."
+                prefix={<Search className="h-3.5 w-3.5" />}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search prediction markets"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Categorized Market Blocks Grid */}
+        {filteredMarkets.length === 0 ? (
+          <Card padding="lg" className="flex flex-col items-center justify-center gap-3 text-center">
+            <p className="text-sm font-medium text-[var(--text-primary)]">
+              No markets match your current category or search.
+            </p>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setCategory("ALL");
+                setTfFilter("ALL");
+                setSearchQuery("");
+              }}
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.6} />
+              Reset Filters
+            </Button>
+          </Card>
+        ) : category === "ALL" && !searchQuery.trim() ? (
+          <div className="space-y-6">
+            {groupedForAllView.map((group) => (
+              <div key={group.key} className="space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-primary)]">
+                      {group.label}
+                    </h2>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      ({group.items.length})
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[var(--text-muted)]">{group.subtitle}</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.items.map((item) => {
+                    const isSel = item.id === selectedMarket.id;
+                    const yesCents = Math.round(item.yesPrice * 100);
+                    const rem =
+                      item.kind === "ROUND" && nowMs !== null
+                        ? Math.max(0, Math.floor((item.round.expiryMs - nowMs) / 1000))
+                        : null;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={isSel}
+                        onClick={() => setSelectedId(item.id)}
+                        className={[
+                          "rounded-xl p-3.5 text-left transition-all duration-150 cursor-pointer bg-[var(--bg-surface)] border",
+                          isSel
+                            ? "border-[var(--volt-text-accent)] shadow-[0_0_0_1px_var(--volt-border)]"
+                            : "border-[var(--border-color)] hover:border-[var(--border-strong)]",
+                        ].join(" ")}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant={isSel ? "volt" : item.badgeVariant}>
+                            {item.badgeLabel}
+                          </Badge>
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                            <Clock className="h-3 w-3" strokeWidth={1.6} />
+                            {item.kind === "ROUND"
+                              ? rem !== null
+                                ? `${Math.floor(rem / 60)}m ${String(rem % 60).padStart(2, "0")}s`
+                                : "--m"
+                              : item.catalog.resolutionTime.slice(0, 10)}
+                          </span>
+                        </div>
+                        <div className="mt-2 line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">
+                          {item.title}
+                        </div>
+                        <div className="mt-2.5 space-y-1">
+                          <div className="flex items-center justify-between font-mono text-xs font-medium tabular-nums">
+                            <span className="text-[var(--yes-color)]">YES {yesCents}%</span>
+                            <span className="text-[var(--no-color)]">NO {100 - yesCents}%</span>
+                          </div>
+                          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                            <div
+                              className="bg-[var(--yes-color)]"
+                              style={{ width: `${yesCents}%` }}
+                            />
+                            <div
+                              className="bg-[var(--no-color)]"
+                              style={{ width: `${100 - yesCents}%` }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredMarkets.map((item) => {
+              const isSel = item.id === selectedMarket.id;
+              const yesCents = Math.round(item.yesPrice * 100);
+              const rem =
+                item.kind === "ROUND" && nowMs !== null
+                  ? Math.max(0, Math.floor((item.round.expiryMs - nowMs) / 1000))
+                  : null;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={isSel}
+                  onClick={() => setSelectedId(item.id)}
+                  className={[
+                    "rounded-xl p-3.5 text-left transition-all duration-150 cursor-pointer bg-[var(--bg-surface)] border",
+                    isSel
+                      ? "border-[var(--volt-text-accent)] shadow-[0_0_0_1px_var(--volt-border)]"
+                      : "border-[var(--border-color)] hover:border-[var(--border-strong)]",
+                  ].join(" ")}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={isSel ? "volt" : item.badgeVariant}>
+                      {item.badgeLabel}
+                    </Badge>
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      <Clock className="h-3 w-3" strokeWidth={1.6} />
+                      {item.kind === "ROUND"
+                        ? rem !== null
+                          ? `${Math.floor(rem / 60)}m ${String(rem % 60).padStart(2, "0")}s`
+                          : "--m"
+                        : item.catalog.resolutionTime.slice(0, 10)}
+                    </span>
+                  </div>
+                  <div className="mt-2 line-clamp-2 text-[13px] font-medium leading-snug text-[var(--text-primary)]">
+                    {item.title}
+                  </div>
+                  <div className="mt-2.5 space-y-1">
+                    <div className="flex items-center justify-between font-mono text-xs font-medium tabular-nums">
+                      <span className="text-[var(--yes-color)]">YES {yesCents}%</span>
+                      <span className="text-[var(--no-color)]">NO {100 - yesCents}%</span>
+                    </div>
+                    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div className="bg-[var(--yes-color)]" style={{ width: `${yesCents}%` }} />
+                      <div
+                        className="bg-[var(--no-color)]"
+                        style={{ width: `${100 - yesCents}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Focused Unified Trading Desk Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left 7 Cols: Market Header + Chart + Depth Orderbook / Tape + Active Positions */}
+        {/* Left 7 Cols: Selected Market Header + Interactive Chart + Depth Orderbook + Active Positions */}
         <div className="space-y-5 lg:col-span-7 min-w-0">
-          <Card padding="md">
+          <Card padding="md" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-1 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="ivory">{selectedMarket.seriesId}</Badge>
-                  <Badge variant="volt">Up to {selectedMarket.config.maxLeverage}x Boost</Badge>
+                  <Badge variant="ivory">{selectedMarket.id}</Badge>
+                  <Badge variant={selectedMarket.badgeVariant}>{selectedMarket.badgeLabel}</Badge>
+                  {selectedRound ? (
+                    <Badge variant="volt">Up to {selectedRound.config.maxLeverage}x Boost</Badge>
+                  ) : (
+                    <Badge variant="yes">Zero Liquidation · Max Loss Capped</Badge>
+                  )}
                 </div>
                 <h2 className="text-lg sm:text-xl font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-                  {selectedMarket.config.title}
+                  {selectedMarket.title}
                 </h2>
-                <p className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                  Strike{" "}
-                  <strong className="text-[var(--text-primary)]">
-                    ${selectedMarket.strikePrice.toFixed(2)}
-                  </strong>{" "}
-                  · Live{" "}
-                  <strong className="text-[var(--text-primary)]">
-                    ${liveOracle.price.toFixed(2)}
-                  </strong>
-                </p>
+                {selectedRound ? (
+                  <p className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+                    Strike{" "}
+                    <strong className="text-[var(--text-primary)]">
+                      ${selectedRound.strikePrice.toFixed(2)}
+                    </strong>{" "}
+                    · Live Pyth{" "}
+                    <strong className="text-[var(--text-primary)]">
+                      ${liveOracle.price.toFixed(2)}
+                    </strong>
+                  </p>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    {selectedCatalog?.subtitle}
+                  </p>
+                )}
               </div>
 
-              <div className="text-right tabular-nums">
+              <div className="text-right tabular-nums shrink-0">
                 <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                  Closes In
+                  {selectedRound ? "Closes In" : "Resolves"}
                 </div>
-                <div className="font-mono text-2xl font-medium text-[var(--text-primary)]">
-                  {nowMs !== null ? `${minsLeft}:${String(secsLeft).padStart(2, "0")}` : "--:--"}
+                <div className="font-mono text-xl sm:text-2xl font-medium text-[var(--text-primary)]">
+                  {selectedRound
+                    ? nowMs !== null
+                      ? `${minsLeft}:${String(secsLeft).padStart(2, "0")}`
+                      : "--:--"
+                    : selectedCatalog?.resolutionTime.slice(0, 10)}
                 </div>
               </div>
             </div>
+
+            {selectedCatalog && (
+              <div className="border-t border-[var(--border-hairline)] pt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setRulesExpanded((v) => !v)}
+                  className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <Scale className="h-3.5 w-3.5 text-[var(--volt-text-accent)]" />
+                  Resolution Source, {selectedCatalog.disputeWindowHours}h Dispute &amp; 100% Refund Rule
+                  {rulesExpanded ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                {selectedCatalog.communityMeta?.creatorWallet &&
+                  selectedCatalog.communityMeta.creatorWallet === activeWallet && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleDelistCommunity(selectedCatalog.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delist &amp; Reclaim LP
+                    </Button>
+                  )}
+              </div>
+            )}
+
+            {selectedCatalog && rulesExpanded && (
+              <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs space-y-1.5 text-[var(--text-secondary)]">
+                <div>
+                  <strong className="text-[var(--text-primary)]">Oracle Source:</strong>{" "}
+                  {selectedCatalog.resolutionSource}
+                </div>
+                <div>
+                  <strong className="text-[var(--text-primary)]">Invalid Refund Guarantee:</strong>{" "}
+                  {selectedCatalog.invalidRefundRule}
+                </div>
+              </div>
+            )}
           </Card>
 
-          <MarketTerminalChart market={selectedMarket} liveSpot={liveOracle.price} />
+          <UnifiedOddsChart
+            selected={selectedMarket}
+            liveSpot={selectedRound ? liveOracle.price : undefined}
+          />
 
-          {/* Institutional Orderbook Depth + Recent Trades */}
+          {/* Institutional Orderbook Depth + Recent Tape */}
           <Card padding="md" className="space-y-4">
             <CardHeader
               kicker="0% MAKER CLOB + PM-AMM"
@@ -811,18 +1354,18 @@ function MarketsContent() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs font-mono tabular-nums">
                 <div className="space-y-1.5">
                   <div className="flex justify-between font-sans text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--yes-color)]">
-                    <span>YES Bids (Click to Limit)</span>
+                    <span>YES Bids (Click to Price)</span>
                     <span>Shares</span>
                   </div>
                   <div className="space-y-1">
-                    {selectedMarket.orderbook.yesBids.map((b, idx) => {
+                    {activeBook.bids.map((b, idx) => {
                       const pct = Math.min(100, (b.shares / maxBidShares) * 100);
                       return (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => {
-                            setOrderType("LIMIT");
+                            if (selectedRound) setOrderType("LIMIT");
                             setSide("YES");
                             setLimitCents(Math.round(b.price * 100));
                           }}
@@ -851,15 +1394,15 @@ function MarketsContent() {
                     <span>Shares</span>
                   </div>
                   <div className="space-y-1">
-                    {selectedMarket.orderbook.yesAsks.map((a, idx) => {
+                    {activeBook.asks.map((a, idx) => {
                       const pct = Math.min(100, (a.shares / maxAskShares) * 100);
                       return (
                         <button
                           key={idx}
                           type="button"
                           onClick={() => {
-                            setOrderType("LIMIT");
-                            setSide("YES");
+                            if (selectedRound) setOrderType("LIMIT");
+                            setSide("NO");
                             setLimitCents(Math.round(a.price * 100));
                           }}
                           className="relative flex w-full items-center justify-between overflow-hidden rounded-md px-2.5 py-1.5 bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] border border-transparent transition-colors cursor-pointer"
@@ -887,7 +1430,7 @@ function MarketsContent() {
                   <span>Side</span>
                   <span>Price</span>
                   <span>Size</span>
-                  <span>Spot</span>
+                  <span>{selectedRound ? "Spot" : "Market"}</span>
                 </div>
                 {recentTape.map((t) => (
                   <div
@@ -903,7 +1446,9 @@ function MarketsContent() {
                     </span>
                     <span className="text-[var(--text-primary)]">{t.priceCents}¢</span>
                     <span className="text-[var(--text-secondary)]">{t.shares} sh</span>
-                    <span className="text-[var(--text-muted)]">${t.spot.toFixed(2)}</span>
+                    <span className="text-[var(--text-muted)]">
+                      {t.spot > 0 ? `$${t.spot.toFixed(2)}` : selectedMarket.ticker}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -911,16 +1456,16 @@ function MarketsContent() {
           </Card>
 
           {/* Active Positions in Current Market */}
-          {activePositionsHere.length > 0 && (
+          {activeRoundPositionsHere.length > 0 && selectedRound && (
             <Card padding="md" className="space-y-3">
               <CardHeader
                 kicker="ARB-SAFE EARLY EXIT"
-                title={`Your Active Positions (${selectedMarket.seriesId})`}
+                title={`Your Active Positions (${selectedRound.seriesId})`}
               />
               <div className="space-y-2">
-                {activePositionsHere.map((pos) => {
+                {activeRoundPositionsHere.map((pos) => {
                   const curShare =
-                    pos.side === "YES" ? selectedMarket.yesPrice : selectedMarket.noPrice;
+                    pos.side === "YES" ? selectedRound.yesPrice : selectedRound.noPrice;
                   const estPnl = pos.shares * curShare - pos.notionalUsd;
                   return (
                     <div
@@ -952,7 +1497,7 @@ function MarketsContent() {
                             const roePct =
                               pos.marginUsd > 0 ? (estPnl / pos.marginUsd) * 100 : 0;
                             setFlexData({
-                              title: `${selectedMarket.seriesId} · ${selectedMarket.config.title}`,
+                              title: `${selectedRound.seriesId} · ${selectedRound.config.title}`,
                               subtitle: `Round #${pos.roundNumber} · Strike $${pos.strikePrice.toFixed(2)}`,
                               badgeText: `${pos.side} · ${pos.leverage}x BOOST`,
                               side: pos.side,
@@ -966,7 +1511,7 @@ function MarketsContent() {
                           }}
                         >
                           <Share2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                          Share Flex
+                          Share
                         </Button>
                         <Button
                           variant="primary"
@@ -983,21 +1528,60 @@ function MarketsContent() {
               </div>
             </Card>
           )}
+
+          {activeCatalogPositionsHere.length > 0 && selectedCatalog && (
+            <Card padding="md" className="space-y-3">
+              <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--yes-color)]" />
+                Your Active Max-Loss Positions on {selectedCatalog.ticker} ({activeCatalogPositionsHere.length})
+              </div>
+              <div className="space-y-2">
+                {activeCatalogPositionsHere.map((pos) => (
+                  <div
+                    key={pos.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] p-3 text-xs tabular-nums"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge variant={pos.side === "YES" ? "yes" : "no"}>{pos.side}</Badge>
+                      <span className="font-mono text-[var(--text-primary)]">
+                        Max Loss ${pos.maxLossUsd.toFixed(2)}
+                      </span>
+                    </div>
+                    <span className="font-mono font-medium text-[var(--yes-color)]">
+                      Target Payout ${pos.maxPayoutUsd.toFixed(2)} USDC
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
-        {/* Right 5 Cols: Precision Order Ticket */}
+        {/* Right 5 Cols: Unified Order Ticket */}
         <div className="lg:col-span-5">
           <Card padding="lg" className="sticky top-20 space-y-5">
-            <Tabs<"MARKET" | "LIMIT">
-              fullWidth
-              ariaLabel="Order type"
-              value={orderType}
-              onChange={setOrderType}
-              items={[
-                { value: "MARKET", label: "Market" },
-                { value: "LIMIT", label: "Limit (0% Fee)" },
-              ]}
-            />
+            {selectedRound ? (
+              <Tabs<"MARKET" | "LIMIT">
+                fullWidth
+                ariaLabel="Order type"
+                value={orderType}
+                onChange={setOrderType}
+                items={[
+                  { value: "MARKET", label: "Market" },
+                  { value: "LIMIT", label: "Limit (0% Fee)" },
+                ]}
+              />
+            ) : (
+              <div className="flex items-center justify-between rounded-lg border border-[var(--yes-color)]/30 bg-[var(--yes-bg)] px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--yes-color)]">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Zero-Liquidation Max-Loss Contract
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                  Auto-USDC
+                </span>
+              </div>
+            )}
 
             {/* YES / NO Outcome Selector */}
             <div role="group" aria-label="Outcome side" className="grid grid-cols-2 gap-2.5">
@@ -1040,7 +1624,7 @@ function MarketsContent() {
               </button>
             </div>
 
-            {orderType === "LIMIT" && (
+            {selectedRound && orderType === "LIMIT" && (
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs tabular-nums">
                   <span className="font-medium text-[var(--text-primary)]">
@@ -1060,26 +1644,29 @@ function MarketsContent() {
               </div>
             )}
 
-            {/* Margin Input */}
+            {/* Amount / Collateral Input */}
             <div className="space-y-2">
               <Input
                 id="market-margin-input"
-                label="Margin (USDC)"
-                labelRight={`Buying Power: $${notionalUsd.toFixed(0)}`}
+                label={selectedRound ? "Margin (Any amount ≥ $1)" : "Collateral (Max Loss Capped)"}
+                labelRight={
+                  selectedRound
+                    ? `Buying Power: $${notionalUsd.toFixed(0)}`
+                    : `Avail: $${availableBalance.toFixed(2)}`
+                }
                 type="number"
-                min={1}
                 mono
                 prefix="$"
                 suffix="USDC"
                 value={marginUsd}
                 onChange={(e) => setMarginUsd(e.target.value)}
-                error={marginInvalid ? "Minimum margin is $1.00 USDC." : null}
+                error={marginError}
               />
               <div className="grid grid-cols-4 gap-2">
                 {[10, 25, 50, 100].map((v) => (
                   <Button
                     key={v}
-                    variant="secondary"
+                    variant={safeMargin === v ? "volt" : "secondary"}
                     size="sm"
                     onClick={() => setMarginUsd(String(v))}
                     className="font-mono"
@@ -1090,66 +1677,64 @@ function MarketsContent() {
               </div>
             </div>
 
-            {/* Voltz Boost Leverage Selector */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
-                  <Flame className="h-3.5 w-3.5 text-[var(--warn-color)]" strokeWidth={1.6} />
-                  Voltz Boost (Leverage)
-                </span>
-                <span className="font-mono text-[var(--text-muted)] tabular-nums">
-                  {leverage === 1 ? "Zero Liquidation" : `Liq @ ${liqShareCents}¢`}
-                </span>
-              </div>
-              <div role="group" aria-label="Leverage multiplier" className="grid grid-cols-4 gap-2">
-                {[1, 2, 5, 10].map((lev) => (
-                  <Button
-                    key={lev}
-                    variant={leverage === lev ? "volt" : "secondary"}
-                    size="sm"
-                    aria-pressed={leverage === lev}
-                    onClick={() => setLeverage(lev)}
-                    className="font-mono"
+            {/* Voltz Boost Leverage Selector (for fast rounds) */}
+            {selectedRound && (
+              <>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+                      <Flame className="h-3.5 w-3.5 text-[var(--warn-color)]" strokeWidth={1.6} />
+                      Voltz Boost (Leverage)
+                    </span>
+                    <span className="font-mono text-[var(--text-muted)] tabular-nums">
+                      {leverage === 1 ? "Zero Liquidation" : `Liq @ ${liqShareCents}¢`}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Leverage multiplier"
+                    className="grid grid-cols-4 gap-2"
                   >
-                    {lev}x
-                  </Button>
-                ))}
-              </div>
-            </div>
+                    {[1, 2, 5, 10].map((lev) => (
+                      <Button
+                        key={lev}
+                        variant={leverage === lev ? "volt" : "secondary"}
+                        size="sm"
+                        aria-pressed={leverage === lev}
+                        onClick={() => setLeverage(lev)}
+                        className="font-mono"
+                      >
+                        {lev}x
+                      </Button>
+                    ))}
+                  </div>
+                </div>
 
-            {/* Auto-Roll Option */}
-            <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--text-secondary)]">
-              <span>Auto-roll winnings into next {selectedMarket.config.timeframe} window</span>
-              <input
-                type="checkbox"
-                checked={autoRoll}
-                onChange={(e) => setAutoRoll(e.target.checked)}
-                className="h-4 w-4 accent-[var(--cta-bg)] cursor-pointer"
-              />
-            </label>
+                <label className="flex cursor-pointer items-center justify-between text-xs text-[var(--text-secondary)]">
+                  <span>Auto-roll winnings into next {selectedRound.config.timeframe} window</span>
+                  <input
+                    type="checkbox"
+                    checked={autoRoll}
+                    onChange={(e) => setAutoRoll(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--cta-bg)] cursor-pointer"
+                  />
+                </label>
+              </>
+            )}
 
-            {/* Contextual Funding / Mode Callout */}
-            {needsDemoUnlock ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-xs">
-                <span className="font-medium text-[var(--text-primary)]">
-                  Demo Mode locked (2.5 Devnet SOL gate)
-                </span>
-                <Button variant="primary" size="sm" onClick={() => setDemoModalOpen(true)}>
-                  Unlock
-                </Button>
-              </div>
-            ) : needsDeposit ? (
+            {/* Insufficient Balance Callout */}
+            {needsDeposit && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--no-color)]/40 bg-[var(--no-bg)] p-3 text-xs">
                 <span className="font-medium text-[var(--text-primary)]">
-                  Balance (${availableBalance.toFixed(2)}) is below ${parsedMargin.toFixed(2)}
+                  Balance (${availableBalance.toFixed(2)}) is below ${safeMargin.toFixed(2)}
                 </span>
                 <Button variant="primary" size="sm" onClick={() => setCollateralModalOpen(true)}>
                   Deposit
                 </Button>
               </div>
-            ) : null}
+            )}
 
-            {/* Compact Smart Route Strip (3-Venue Execution Comparison) */}
+            {/* Compact Smart Route Strip (Multi-Venue Execution Comparison) */}
             <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)]/70">
               <button
                 type="button"
@@ -1158,7 +1743,10 @@ function MarketsContent() {
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)] cursor-pointer rounded-lg"
               >
                 <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <GitBranch className="h-3.5 w-3.5 shrink-0 text-[var(--volt-text-accent)]" strokeWidth={1.6} />
+                  <GitBranch
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--volt-text-accent)]"
+                    strokeWidth={1.6}
+                  />
                   <span className="text-[var(--text-muted)] shrink-0">Smart Route</span>
                   <span className="truncate font-medium text-[var(--text-primary)]">
                     {bestVenueObj?.label ?? "Voltz Dynamic pm-AMM"}
@@ -1167,16 +1755,15 @@ function MarketsContent() {
                 <span className="inline-flex items-center gap-1.5 shrink-0">
                   <Badge variant="volt">+{activeRouteQuote.priceImprovementBps} bps vs CPMM</Badge>
                   {routeOpen ? (
-                    <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.6} />
+                    <ChevronUp className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                   ) : (
-                    <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.6} />
+                    <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                   )}
                 </span>
               </button>
 
               {routeOpen && (
                 <div className="border-t border-[var(--border-hairline)] px-3 py-2.5 space-y-2.5 text-[11px] tabular-nums">
-                  {/* Jupiter-Style Segmented Split-Route Visualizer */}
                   {(() => {
                     const allocs =
                       activeRouteQuote.allocations && activeRouteQuote.allocations.length > 0
@@ -1223,40 +1810,6 @@ function MarketsContent() {
                     );
                   })()}
 
-                  <div className="space-y-1.5">
-                    {activeRouteQuote.venues.map((v) => (
-                      <div
-                        key={v.id}
-                        className={[
-                          "flex items-center justify-between gap-2 rounded-md px-2 py-1.5 border",
-                          v.recommended
-                            ? "border-[var(--volt-border)] bg-[var(--volt-soft)]"
-                            : "border-transparent bg-[var(--bg-surface)]/80",
-                        ].join(" ")}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium text-[var(--text-primary)]">
-                              {v.label}
-                            </span>
-                            {v.recommended && <Badge variant="yes">Best</Badge>}
-                          </div>
-                          <div className="text-[10px] text-[var(--text-muted)] truncate">
-                            {v.note}
-                          </div>
-                        </div>
-                        <div className="text-right font-mono shrink-0">
-                          <div className="font-medium text-[var(--text-primary)]">
-                            {(v.avgPrice * 100).toFixed(1)}¢
-                          </div>
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {v.priceImpactBps} bps impact
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-hairline)] text-[10px] text-[var(--text-muted)]">
                     <span className="truncate">{activeRouteQuote.splitSummary}</span>
                     <a
@@ -1275,19 +1828,19 @@ function MarketsContent() {
 
             {/* Primary CTA */}
             <Button
-              variant="primary"
+              variant="volt"
               size="lg"
               fullWidth
               loading={busy}
-              disabled={marginInvalid}
+              disabled={Boolean(marginError)}
               onClick={() => void handleTrade()}
             >
               <Zap className="h-4 w-4" strokeWidth={1.8} />
               {busy
                 ? "Submitting..."
-                : orderType === "LIMIT"
+                : selectedRound && orderType === "LIMIT"
                 ? `Post 0%-Fee ${side} Limit (${leverage}x)`
-                : `Buy ${side} · ${leverage}x ($${Number(marginUsd || 0).toFixed(0)})`}
+                : `Buy ${side} · ${selectedRound ? `${leverage}x` : "Zero-Liq"} ($${safeMargin.toFixed(2)})`}
             </Button>
 
             {/* Execution Receipt */}
@@ -1299,23 +1852,23 @@ function MarketsContent() {
                 </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Avg Price</span>
+                <span className="text-[var(--text-secondary)]">Avg Entry Price</span>
                 <strong className="font-mono text-[var(--text-primary)]">
                   {(preview.execSharePrice * 100).toFixed(1)}¢
                 </strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-secondary)]">
-                  {orderType === "LIMIT" ? "Maker Fee" : "Taker Fee"}
+                  {selectedRound && orderType === "LIMIT" ? "Maker Fee" : "Protocol Fee"}
                 </span>
                 <strong className="font-mono text-[var(--text-primary)]">
-                  {orderType === "LIMIT" ? "$0.00 (0%)" : `$${preview.totalFeeUsd.toFixed(3)}`}
+                  {preview.totalFeeUsd <= 0 ? "$0.00 (0%)" : `$${preview.totalFeeUsd.toFixed(3)}`}
                 </strong>
               </div>
               <div className="flex justify-between pt-1.5 font-medium">
                 <span className="text-[var(--text-primary)]">Net Payout if {side} Wins</span>
                 <span className="font-mono text-[var(--yes-color)]">
-                  ${netWinPayout.toFixed(2)}
+                  ${netWinPayout.toFixed(2)} USDC
                 </span>
               </div>
             </div>
@@ -1324,13 +1877,19 @@ function MarketsContent() {
       </div>
 
       {/* Yield-Bearing Outcome Shares ("Boost Without Paying Extra") & Odds Threshold Alerts */}
-      <YieldBoostAlertsPanel selectedSeriesId={selectedMarket.seriesId} />
+      <YieldBoostAlertsPanel
+        selectedSeriesId={selectedRound ? selectedRound.seriesId : "BTC-5M"}
+      />
 
       {/* 2–3 Leg Zero-Liquidation Voltz Combo Parlay Builder */}
       <ComboTicketPanel />
 
-      {/* IPO, Hackathon & Zero-Liquidation Max-Loss Catalyst Markets */}
-      <NewMarketsSection />
+      <CreateCommunityMarketModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        defaultProductType="PREDICTION"
+        onCreated={() => void fetchCatalog()}
+      />
 
       <PnlFlexModal
         open={Boolean(flexData)}

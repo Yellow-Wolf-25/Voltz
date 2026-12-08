@@ -12,9 +12,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
-  Lock,
   LogOut,
-  Mail,
   Menu,
   Moon,
   Plus,
@@ -36,9 +34,9 @@ const NAV_ITEMS = [
 ];
 
 const LANDING_NAV_ITEMS = [
-  { href: "#interactive-preview", label: "Platform" },
-  { href: "#stock-earn", label: "Earn on Stocks" },
-  { href: "#gradient-markets", label: "Live Markets" },
+  { href: "#live-orderbook", label: "Orderbook" },
+  { href: "#interactive-apy", label: "APY Analyzer" },
+  { href: "#how-it-works", label: "How It Works" },
   { href: "/docs", label: "Docs" },
 ];
 
@@ -63,18 +61,11 @@ export function Navbar() {
     walletSolBalance,
     subAccount,
     refreshSubAccount,
-    activeMode,
-    demoUnlocked,
-    switchMode,
-    unlockDemoWithWallet,
-    syncSubAccountDemoUnlock,
     depositDevnetWithWallet,
     depositSplWithWallet,
     mintDevnetTestSpl,
     syncSubAccountDeposit,
     withdrawDevnetUsd,
-    demoModalOpen,
-    setDemoModalOpen,
     collateralModalOpen,
     setCollateralModalOpen,
     authLabel,
@@ -83,7 +74,6 @@ export function Navbar() {
     authModalOpen,
     setAuthModalOpen,
     privyTriggerLogin,
-    faucetTopUp,
     toast,
     showToast,
   } = useVolt();
@@ -91,14 +81,39 @@ export function Navbar() {
   const isLanding = pathname === "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [demoBusy, setDemoBusy] = useState(false);
-
   const [colTab, setColTab] = useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
   const [depositAsset, setDepositAsset] = useState<DepositAssetTab>("USDC");
   const [solDepositInput, setSolDepositInput] = useState("0.5");
   const [splDepositInput, setSplDepositInput] = useState("50");
   const [usdWithdrawInput, setUsdWithdrawInput] = useState("25");
   const [colBusy, setColBusy] = useState(false);
+
+  const parsedSolDeposit = Number(solDepositInput);
+  const solDepositError =
+    solDepositInput.trim() === ""
+      ? "Enter a SOL amount to deposit"
+      : !Number.isFinite(parsedSolDeposit) || parsedSolDeposit < 0.01
+      ? "Minimum SOL deposit is 0.01 SOL"
+      : null;
+
+  const parsedSplDeposit = Number(splDepositInput);
+  const splDepositError =
+    splDepositInput.trim() === ""
+      ? `Enter a ${depositAsset} amount to deposit`
+      : !Number.isFinite(parsedSplDeposit) || parsedSplDeposit <= 0
+      ? `Enter an amount greater than 0 ${depositAsset}`
+      : null;
+
+  const availWithdrawUsd = state.user?.account.liveBalanceUsd ?? 0;
+  const parsedWithdrawUsd = Number(usdWithdrawInput);
+  const withdrawError =
+    usdWithdrawInput.trim() === ""
+      ? "Enter an amount to withdraw"
+      : !Number.isFinite(parsedWithdrawUsd) || parsedWithdrawUsd < 2
+      ? "Minimum withdrawal is $2.00 USD"
+      : parsedWithdrawUsd > availWithdrawUsd + 1e-6
+      ? `Exceeds available balance ($${availWithdrawUsd.toFixed(2)})`
+      : null;
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -214,16 +229,6 @@ export function Navbar() {
           <div className="flex shrink-0 items-center gap-2">
             {isLanding ? (
               <>
-                <a
-                  href="https://jup.ag/swap/SOL-USDC"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  Swap SOL → USDC
-                  <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
-                </a>
-
                 <button
                   type="button"
                   onClick={toggleTheme}
@@ -245,58 +250,22 @@ export function Navbar() {
               </>
             ) : (
               <>
-            {/* Compact Mode Switcher Pill (Desktop & Tablet) */}
-            <div
-              role="group"
-              aria-label="Trading mode"
-              className="hidden md:flex items-center rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] p-0.5 text-[11px] font-medium"
-            >
-              <button
-                type="button"
-                aria-pressed={activeMode === "DEVNET_LIVE"}
-                onClick={() => void switchMode("DEVNET_LIVE")}
-                className={[
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors duration-150 cursor-pointer",
-                  activeMode === "DEVNET_LIVE"
-                    ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-                ].join(" ")}
-                title="Real Devnet Mode: production Solana Devnet collateral & custody"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-[var(--yes-color)]"
-                />
-                Devnet
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeMode === "DEMO"}
-                onClick={() => void switchMode("DEMO")}
-                className={[
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors duration-150 cursor-pointer",
-                  activeMode === "DEMO"
-                    ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-                ].join(" ")}
-                title={
-                  demoUnlocked
-                    ? "Counterpart Demo Mode Unlocked"
-                    : "Unlock Counterpart Demo Mode (2.5 Devnet SOL)"
-                }
-              >
-                {!demoUnlocked && <Lock className="h-3 w-3" strokeWidth={1.6} />}
-                Demo
-              </button>
+            {/* Live Solana Devnet Status Pill */}
+            <div className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[var(--yes-color)]"
+              />
+              Solana Devnet
             </div>
 
             {/* Balance & Deposit Trigger (Desktop) */}
-            {activeMode === "DEVNET_LIVE" ? (
+            {isAuthenticated && (
               <button
                 type="button"
                 onClick={() => setCollateralModalOpen(true)}
                 className="hidden xl:inline-flex items-center gap-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] hover:border-[var(--border-strong)] px-3 h-9 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 cursor-pointer tabular-nums"
-                title="Deposit or Withdraw Real Devnet SOL Collateral"
+                title="Deposit or Withdraw Real Devnet USDC, SOL, or SPL Collateral"
               >
                 <span className="font-mono">
                   $
@@ -309,26 +278,6 @@ export function Navbar() {
                 <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
                   <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Deposit
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void faucetTopUp()}
-                className="hidden xl:inline-flex items-center gap-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] hover:border-[var(--border-strong)] px-3 h-9 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 cursor-pointer tabular-nums"
-                title="Claim +$1,000 Demo Counterpart Funds (1 claim / 24h)"
-              >
-                <span className="font-mono">
-                  $
-                  {balance.toLocaleString("en-US", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </span>
-                <span className="h-3 w-px bg-[var(--border-color)]" />
-                <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  +$1k
                 </span>
               </button>
             )}
@@ -426,9 +375,7 @@ export function Navbar() {
 
             <div className="flex items-center justify-between rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] px-3.5 py-2.5 text-xs tabular-nums">
               <div>
-                <span className="text-[var(--text-muted)]">
-                  {activeMode === "DEMO" ? "Demo Balance: " : "Devnet Balance: "}
-                </span>
+                <span className="text-[var(--text-muted)]">Devnet Balance: </span>
                 <strong className="font-mono text-sm text-[var(--text-primary)]">
                   $
                   {balance.toLocaleString("en-US", {
@@ -443,84 +390,42 @@ export function Navbar() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="Mobile trading mode"
-                className="flex flex-1 items-center rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-1 text-xs font-medium"
-              >
-                <button
-                  type="button"
-                  aria-pressed={activeMode === "DEVNET_LIVE"}
-                  onClick={() => {
-                    void switchMode("DEVNET_LIVE");
-                    setMobileMenuOpen(false);
-                  }}
-                  className={[
-                    "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 transition-colors",
-                    activeMode === "DEVNET_LIVE"
-                      ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)]",
-                  ].join(" ")}
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Devnet
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeMode === "DEMO"}
-                  onClick={() => {
-                    void switchMode("DEMO");
-                    setMobileMenuOpen(false);
-                  }}
-                  className={[
-                    "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 transition-colors",
-                    activeMode === "DEMO"
-                      ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)]",
-                  ].join(" ")}
-                >
-                  {!demoUnlocked && <Lock className="h-3 w-3" strokeWidth={1.6} />}
-                  Demo
-                </button>
-              </div>
-
-              {activeMode === "DEVNET_LIVE" ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setCollateralModalOpen(true);
-                  }}
-                >
-                  <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Deposit
-                </Button>
+              {isAuthenticated ? (
+                <>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setCollateralModalOpen(true);
+                    }}
+                  >
+                    <ArrowDownToLine className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    Deposit / Withdraw
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      logoutWeb2();
+                    }}
+                  >
+                    <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    Sign Out
+                  </Button>
+                </>
               ) : (
                 <Button
-                  variant="primary"
+                  variant="volt"
                   size="sm"
+                  fullWidth
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    void faucetTopUp();
+                    handleSignInClick();
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  +$1k Demo
-                </Button>
-              )}
-
-              {isAuthenticated && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    logoutWeb2();
-                  }}
-                >
-                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  Sign Out
+                  Connect Wallet / Sign In
                 </Button>
               )}
             </div>
@@ -528,107 +433,7 @@ export function Navbar() {
         )}
       </header>
 
-      {/* Modal 1: Unlock Counterpart Demo Mode (2.5 Devnet SOL Access Gate) */}
-      <Modal
-        open={demoModalOpen}
-        onClose={() => setDemoModalOpen(false)}
-        title="Unlock Counterpart Demo Mode"
-        subtitle="One-time 2.5 Devnet SOL anti-sybil access fee"
-        icon={<Lock className="h-4 w-4" strokeWidth={1.6} />}
-      >
-        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-          Demo Mode grants{" "}
-          <strong className="text-[var(--text-primary)]">$2,500.00 Counterpart Funds</strong> (plus
-          +$1k / 24h top-ups) in an isolated pool so bots cannot farm Real Devnet liquidity. Send{" "}
-          <strong className="text-[var(--text-primary)]">2.5 Devnet SOL</strong> on Solana Devnet
-          to unlock permanently for{" "}
-          <span className="font-mono text-[var(--text-primary)]">
-            {activeWallet.slice(0, 6)}..{activeWallet.slice(-4)}
-          </span>
-          .
-        </p>
-
-        <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 text-xs space-y-2 tabular-nums">
-          <div className="flex items-center justify-between">
-            <span className="text-[var(--text-muted)]">Your Wallet Devnet SOL</span>
-            <strong className="font-mono text-[var(--text-primary)]">
-              {walletSolBalance.toFixed(3)} SOL
-            </strong>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[var(--text-muted)]">Required Access Fee</span>
-            <Badge variant="ivory">2.500 Devnet SOL</Badge>
-          </div>
-        </div>
-
-        <Button
-          variant="primary"
-          size="lg"
-          fullWidth
-          loading={demoBusy}
-          onClick={async () => {
-            setDemoBusy(true);
-            try {
-              await unlockDemoWithWallet();
-            } finally {
-              setDemoBusy(false);
-            }
-          }}
-        >
-          <Zap className="h-4 w-4" strokeWidth={1.8} />
-          {demoBusy
-            ? "Verifying on Solana Devnet..."
-            : "2.5 SOL on Devnet — Unlock $2,500 Demo"}
-        </Button>
-
-        <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] p-3.5 space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium text-[var(--text-primary)]">
-              Your Seed-Derived Devnet Sub-Account
-            </span>
-            <Badge variant="default">voltz:subaccount:v1</Badge>
-          </div>
-          <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            Send 2.5 Devnet SOL directly to your personal deterministic sub-account below, then click{" "}
-            <strong className="text-[var(--text-primary)]">Sync Sub-Account</strong>. No tx-signature paste required.
-          </p>
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] p-2 font-mono text-[11px]">
-            <span className="truncate text-[var(--text-secondary)]">
-              {subAccountAddr || "Deriving sub-account..."}
-            </span>
-            <Button variant="secondary" size="sm" onClick={() => copyAddress(subAccountAddr)}>
-              <Copy className="h-3 w-3" strokeWidth={1.6} />
-              Copy
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
-            <span className="text-[var(--text-muted)]">
-              Uncredited Sub-Account Balance:{" "}
-              <strong className="font-mono text-[var(--text-primary)]">
-                {(subAccount?.uncreditedSol ?? 0).toFixed(3)} SOL
-              </strong>
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={demoBusy}
-              onClick={async () => {
-                setDemoBusy(true);
-                try {
-                  await refreshSubAccount();
-                  await syncSubAccountDemoUnlock();
-                } finally {
-                  setDemoBusy(false);
-                }
-              }}
-            >
-              Sync Sub-Account &amp; Unlock
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Modal 2: Real Devnet Mode Collateral Deposit & Withdrawal */}
+      {/* Modal 1: Real Devnet Collateral Deposit & Withdrawal */}
       <Modal
         open={collateralModalOpen}
         onClose={() => setCollateralModalOpen(false)}
@@ -694,11 +499,10 @@ export function Navbar() {
                   label="Amount (Devnet SOL)"
                   labelRight={`Wallet: ${walletSolBalance.toFixed(3)} SOL`}
                   type="number"
-                  step="0.1"
-                  min="0.01"
                   mono
                   value={solDepositInput}
                   onChange={(e) => setSolDepositInput(e.target.value)}
+                  error={solDepositError}
                 />
 
                 <div className="grid grid-cols-4 gap-2">
@@ -726,10 +530,12 @@ export function Navbar() {
                   size="lg"
                   fullWidth
                   loading={colBusy}
+                  disabled={Boolean(solDepositError)}
                   onClick={async () => {
+                    if (solDepositError) return;
                     setColBusy(true);
                     try {
-                      await depositDevnetWithWallet(Number(solDepositInput));
+                      await depositDevnetWithWallet(parsedSolDeposit);
                     } finally {
                       setColBusy(false);
                     }
@@ -756,11 +562,10 @@ export function Navbar() {
                       label={`Amount (${depositAsset} SPL · Solana Devnet)`}
                       labelRight={`Ref: $${unitPrice.toFixed(2)} / ${depositAsset}`}
                       type="number"
-                      step={depositAsset === "USDC" ? "10" : "0.5"}
-                      min="0.1"
                       mono
                       value={splDepositInput}
                       onChange={(e) => setSplDepositInput(e.target.value)}
+                      error={splDepositError}
                     />
 
                     <div className="grid grid-cols-4 gap-2">
@@ -804,14 +609,15 @@ export function Navbar() {
                         size="md"
                         fullWidth
                         loading={colBusy}
-                        disabled={!mintAddress}
+                        disabled={!mintAddress || Boolean(splDepositError)}
                         onClick={async () => {
+                          if (splDepositError) return;
                           setColBusy(true);
                           try {
                             await depositSplWithWallet({
                               mint: mintAddress,
                               decimals: matchedSpl?.decimals ?? 6,
-                              uiAmount: Number(splDepositInput),
+                              uiAmount: parsedSplDeposit,
                               symbol: depositAsset,
                             });
                           } finally {
@@ -845,35 +651,6 @@ export function Navbar() {
                         <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
                         Mint Devnet {depositAsset === "USDC" ? "100 vUSDC" : `1 ${depositAsset}`}
                       </Button>
-                    </div>
-
-                    {/* 3rd-Party Swap & Devnet Faucet Strip */}
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/70 p-2.5 text-[11px]">
-                      <span className="text-[var(--text-muted)]">Need USDC?</span>
-                      <a
-                        href="https://jup.ag/swap/SOL-USDC"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:border-[var(--volt-border)]"
-                      >
-                        Jupiter Swap <ExternalLink className="h-3 w-3" />
-                      </a>
-                      <a
-                        href="https://raydium.io/swap/?inputMint=sol&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--text-primary)] hover:border-[var(--volt-border)]"
-                      >
-                        Raydium <ExternalLink className="h-3 w-3" />
-                      </a>
-                      <a
-                        href="https://faucet.circle.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1 font-medium text-[var(--volt-text-accent)] hover:border-[var(--volt-border)]"
-                      >
-                        Circle Devnet USDC <ExternalLink className="h-3 w-3" />
-                      </a>
                     </div>
                   </>
                 );
@@ -958,16 +735,17 @@ export function Navbar() {
           <div className="space-y-4 text-xs">
             <Input
               label="Withdraw Amount (USD)"
-              labelRight={`Available: $${(state.user?.account.liveBalanceUsd ?? 0).toFixed(2)}`}
+              labelRight={`Available: $${availWithdrawUsd.toFixed(2)}`}
               type="number"
-              min="2"
               mono
               value={usdWithdrawInput}
               onChange={(e) => setUsdWithdrawInput(e.target.value)}
+              error={withdrawError}
             />
             <div className="flex items-center justify-between tabular-nums">
               <span className="text-[var(--text-muted)]">
-                Est. Devnet SOL Sent to {activeWallet.slice(0, 4)}..{activeWallet.slice(-4)}
+                Est. Devnet SOL Sent to{" "}
+                {activeWallet ? `${activeWallet.slice(0, 4)}..${activeWallet.slice(-4)}` : "wallet"}
               </span>
               <strong className="font-mono text-sm text-[var(--text-primary)]">
                 ~{((Number(usdWithdrawInput) || 0) / solSpot).toFixed(4)} SOL
@@ -978,10 +756,12 @@ export function Navbar() {
               size="lg"
               fullWidth
               loading={colBusy}
+              disabled={Boolean(withdrawError)}
               onClick={async () => {
+                if (withdrawError) return;
                 setColBusy(true);
                 try {
-                  await withdrawDevnetUsd(Number(usdWithdrawInput));
+                  await withdrawDevnetUsd(parsedWithdrawUsd);
                 } finally {
                   setColBusy(false);
                 }
@@ -1055,7 +835,9 @@ export function Navbar() {
         </div>
 
         <div className="text-center font-mono text-[11px] text-[var(--text-muted)]">
-          Session Keypair: {activeWallet.slice(0, 6)}...{activeWallet.slice(-4)}
+          {activeWallet
+            ? `Active Wallet: ${activeWallet.slice(0, 6)}...${activeWallet.slice(-4)}`
+            : "Your portfolio & trades sync automatically across all devices."}
         </div>
       </Modal>
 
